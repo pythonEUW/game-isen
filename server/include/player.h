@@ -5,9 +5,13 @@
 #include <stdint.h>
 
 #include "../../shared/include/player.h"
+#include "inventory.h"
+#include "protocol.h"
 #include "spell.h"
 
-void player_init(Player *player, uint32_t id);
+void player_init(Player *player,Inventory *inventory, uint32_t id);
+
+void player_inventory_init(InventoryPacket *inventory, uint32_t id);
 
 void player_update(Player *player);
 

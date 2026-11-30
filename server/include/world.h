@@ -1,6 +1,7 @@
 #ifndef WORLD_H
 #define WORLD_H
 
+#include "inventory.h"
 #include "player.h"
 #include "map.h"
 #include "protocol.h"
@@ -8,6 +9,7 @@
 typedef struct {
     GameMap map;
     Player players[MAX_PLAYERS];
+    Inventory inventory[MAX_PLAYERS];
     uint32_t next_player_id;
 } World;
 

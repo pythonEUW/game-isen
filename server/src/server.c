@@ -33,9 +33,6 @@ int server_run(void)
     float accumulator = 0.0f;
     const float tick = 1.0f / GAME_TICK_RATE;
     while (running) {
-        // Plus tard :
-        // player_update();
-        // enemy_update();
 
         if (network_server_poll(&network, &world) != 0)
             break;

@@ -7,6 +7,7 @@
 #define GAME_PORT 7777
 #define MAX_PLAYERS 4
 #define ENET_CHANNEL_COUNT 2
+#define MAX_SPELLS 5
 
 typedef enum {
     PACKET_PLAYER_STATE = 1,
@@ -45,17 +46,16 @@ typedef struct {
     uint32_t new_level;
 } LevelUpPacket;
 
-
 typedef struct {
     uint32_t spell_id;
     uint32_t level;
-} InventorySlot;
+} InventorySlotPacket;
 
 typedef struct {
     uint8_t type;
     uint32_t player_id;
     uint32_t count;
-    InventorySlot slots[MAX_SPELLS];
+    InventorySlotPacket slots[MAX_SPELLS];
 } InventoryPacket;
 
 typedef struct {

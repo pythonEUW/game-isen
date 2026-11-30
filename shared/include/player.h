@@ -5,8 +5,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define MAX_SPELLS 5
-
 typedef struct {
     uint32_t id;
 
@@ -15,8 +13,6 @@ typedef struct {
     uint32_t health;
     uint32_t level;
     uint32_t xp;
-
-    uint32_t spells_lists[MAX_SPELLS];
 
     float speed;
 

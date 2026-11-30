@@ -24,7 +24,7 @@ Player *world_add_player(World *world)
                         world->next_player_id++
             );
 
-            // World placement and movement speed are configured outside player.c.
+
             player->pos = (Vector2){
                 PLAYER_SPAWN_X + i * PLAYER_SPAWN_SPACING,
                 PLAYER_SPAWN_Y

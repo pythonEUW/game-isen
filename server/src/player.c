@@ -1,11 +1,11 @@
 #include "player.h"
-
+#include "inventory.h"
 #include <raylib.h>
 #include <raymath.h>
 
 #define BASE_XP 100
 
-void player_init(Player *player, uint32_t id)
+void player_init(Player *player,Inventory *inventory, uint32_t id)
 {
     *player = (Player){
         .id = id,
@@ -14,6 +14,16 @@ void player_init(Player *player, uint32_t id)
         .active = true,
         .level = 1,
         .xp = 0,
+    };
+
+    InventorySlot slotTest = {
+      .spell_id = 0,
+      .level = 1
+    };
+
+    *inventory = (Inventory){
+        .player_id = id,
+        .slots = {slotTest}
     };
 }
 
