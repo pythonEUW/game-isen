@@ -2,6 +2,8 @@
 #define PROTOCOL_H
 
 #include "player.h"
+#include "enemy.h"
+
 #include <stdint.h>
 
 #define GAME_PORT 7777
@@ -15,7 +17,8 @@ typedef enum {
     PACKET_WELCOME = 3,
     PACKET_INVENTORY = 4,
     PACKET_LEVEL_UP = 5,
-    PACKET_SPELL_CHOICE = 6
+    PACKET_SPELL_CHOICE = 6,
+    PACKET_ENEMY_STATE = 7
 } PacketType;
 
 typedef struct {
@@ -63,5 +66,16 @@ typedef struct {
     uint32_t player_id;
     uint32_t spells[3];
 } SpellChoicePacket;
+
+typedef struct {
+    uint8_t type;
+    uint32_t id;
+    float x;
+    float y;
+    int32_t health;
+    uint8_t enemy_type;
+    uint32_t level;
+    uint8_t active;
+} EnemyStatePacket;
 
 #endif
