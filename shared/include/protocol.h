@@ -1,6 +1,9 @@
 #ifndef PROTOCOL_H
 #define PROTOCOL_H
 
+#include "player.h"
+#include "enemy.h"
+
 #include <stdint.h>
 
 #define GAME_PORT 7777
@@ -11,8 +14,10 @@ typedef enum {
     PACKET_PLAYER_STATE = 1,
     PACKET_PLAYER_INPUT = 2,
     PACKET_WELCOME = 3,
-    PACKET_LEVEL_UP = 4,       /* serveur -> client : 3 cartes a choisir */
-    PACKET_UPGRADE_CHOICE = 5  /* client -> serveur : index de la carte choisie */
+    PACKET_INVENTORY = 4,
+    PACKET_LEVEL_UP = 5,
+    PACKET_SPELL_CHOICE = 6,
+    PACKET_ENEMY_STATE = 7
 } PacketType;
 
 typedef struct {
@@ -21,6 +26,8 @@ typedef struct {
     float x;
     float y;
     int32_t health;
+    int32_t level;
+    int32_t xp;
     uint8_t active;
 } PlayerStatePacket;
 
@@ -35,37 +42,40 @@ typedef struct {
     uint32_t id;
 } WelcomePacket;
 
-/* ==========================================
-   Level up / ameliorations
-   ========================================== */
-
-#define UPGRADE_CHOICES 3
-
-typedef enum {
-    UPGRADE_NEW_WEAPON = 0,
-    UPGRADE_MAX_HEALTH,
-    UPGRADE_SPEED,
-    UPGRADE_DAMAGE,
-    UPGRADE_ATTACK_SPEED,
-    UPGRADE_COUNT
-} UpgradeId;
-
 typedef struct {
-    uint8_t type;                     /* PACKET_LEVEL_UP */
-    uint8_t level;                    /* nouveau niveau du joueur */
-    uint8_t choices[UPGRADE_CHOICES]; /* des UpgradeId, tous differents */
+    uint8_t type;
+    uint32_t player_id;
+    uint32_t new_level;
 } LevelUpPacket;
 
+
 typedef struct {
-    uint8_t type;  /* PACKET_UPGRADE_CHOICE */
-    uint8_t index; /* 0 .. UPGRADE_CHOICES-1, index dans LevelUpPacket.choices */
-} UpgradeChoicePacket;
+    uint32_t spell_id;
+    uint32_t level;
+} InventorySlot;
 
-/* Nom et description courte d'une amelioration (textes communs client/serveur). */
-const char *upgrade_name(UpgradeId id);
-const char *upgrade_description(UpgradeId id);
+typedef struct {
+    uint8_t type;
+    uint32_t player_id;
+    uint32_t count;
+    InventorySlot slots[MAX_SPELLS];
+} InventoryPacket;
 
-/* Tire UPGRADE_CHOICES ameliorations differentes (utilise rand()). */
-void upgrade_roll_choices(uint8_t out[UPGRADE_CHOICES]);
+typedef struct {
+    uint8_t type;
+    uint32_t player_id;
+    uint32_t spells[3];
+} SpellChoicePacket;
+
+typedef struct {
+    uint8_t type;
+    uint32_t id;
+    float x;
+    float y;
+    int32_t health;
+    uint8_t enemy_type;
+    uint32_t level;
+    uint8_t active;
+} EnemyStatePacket;
 
 #endif

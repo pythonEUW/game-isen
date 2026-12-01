@@ -6,13 +6,22 @@
 
 #include "protocol.h"
 
+/* Oublie les offres de level up et l'inventaire (connexion / deconnexion). */
+static void reset_levelup(NetworkClient *nc)
+{
+    nc->last_level = 0;
+    nc->offer_count = 0;
+    nc->has_inventory = false;
+    memset(&nc->inventory, 0, sizeof(nc->inventory));
+}
+
 int network_client_connect(NetworkClient *nc, const char *address, uint16_t port)
 {
     nc->player_id = 0;
-    nc->levelup_pending = false;
-    nc->level = 0;
     memset(nc->players, 0, sizeof(nc->players));
-    nc->host =enet_host_create(NULL, 1, ENET_CHANNEL_COUNT, 0, 0);
+    memset(nc->enemies, 0, sizeof(nc->enemies));
+    reset_levelup(nc);
+    nc->host = enet_host_create(NULL, 1, ENET_CHANNEL_COUNT, 0, 0);
     if (nc->host == NULL)
     {
         fprintf(stderr, "ENet: impossible de creer le host client.\n");
@@ -75,15 +84,30 @@ int network_client_poll(NetworkClient *nc)
                 nc->player_id = welcome.id;
             } else if (event.packet->dataLength == sizeof(LevelUpPacket) &&
                        event.packet->data[0] == PACKET_LEVEL_UP) {
-                LevelUpPacket lvl;
-                memcpy(&lvl, event.packet->data, sizeof(lvl));
-                bool valid = true;
-                for (int i = 0; i < UPGRADE_CHOICES; i++)
-                    if (lvl.choices[i] >= UPGRADE_COUNT) valid = false;
-                if (valid) {
-                    nc->level = lvl.level;
-                    memcpy(nc->levelup_choices, lvl.choices, sizeof(lvl.choices));
-                    nc->levelup_pending = true;
+                LevelUpPacket level_up;
+                memcpy(&level_up, event.packet->data, sizeof(level_up));
+                if (level_up.player_id == nc->player_id) {
+                    printf("Niveau %u atteint !\n", level_up.new_level);
+                    nc->last_level = level_up.new_level;
+                }
+            } else if (event.packet->dataLength == sizeof(SpellChoicePacket) &&
+                       event.packet->data[0] == PACKET_SPELL_CHOICE) {
+                /* Envoye juste apres PACKET_LEVEL_UP : les cartes a afficher. */
+                SpellChoicePacket choice;
+                memcpy(&choice, event.packet->data, sizeof(choice));
+                if (choice.player_id == nc->player_id &&
+                    nc->offer_count < LEVELUP_QUEUE_SIZE) {
+                    LevelUpOffer *offer = &nc->offers[nc->offer_count++];
+                    offer->level = nc->last_level;
+                    memcpy(offer->spells, choice.spells, sizeof(offer->spells));
+                }
+            } else if (event.packet->dataLength == sizeof(InventoryPacket) &&
+                       event.packet->data[0] == PACKET_INVENTORY) {
+                InventoryPacket inventory;
+                memcpy(&inventory, event.packet->data, sizeof(inventory));
+                if (inventory.player_id == nc->player_id && inventory.count <= MAX_SPELLS) {
+                    nc->inventory = inventory;
+                    nc->has_inventory = true;
                 }
             } else if (event.packet->dataLength == sizeof(PlayerStatePacket) &&
                        event.packet->data[0] == PACKET_PLAYER_STATE) {
@@ -98,6 +122,19 @@ int network_client_poll(NetworkClient *nc)
                             if (!nc->players[i].active) { slot = i; break; }
                     if (slot >= 0) nc->players[slot] = state;
                 }
+            } else if (event.packet->dataLength == sizeof(EnemyStatePacket) &&
+                       event.packet->data[0] == PACKET_ENEMY_STATE) {
+                EnemyStatePacket state;
+                memcpy(&state, event.packet->data, sizeof(state));
+                if (state.id != 0 && isfinite(state.x) && isfinite(state.y)) {
+                    int slot = -1;
+                    for (int i = 0; i < MAX_ENEMIES; i++)
+                        if (nc->enemies[i].id == state.id) { slot = i; break; }
+                    if (slot < 0 && state.active)
+                        for (int i = 0; i < MAX_ENEMIES; i++)
+                            if (!nc->enemies[i].active) { slot = i; break; }
+                    if (slot >= 0) nc->enemies[slot] = state;
+                }
             }
             enet_packet_destroy(event.packet);
             received = 1;
@@ -106,8 +143,9 @@ int network_client_poll(NetworkClient *nc)
             printf("Deconnecte par le serveur.\n");
             nc->peer = NULL;
             nc->player_id = 0;
-            nc->levelup_pending = false;
             memset(nc->players, 0, sizeof(nc->players));
+            memset(nc->enemies, 0, sizeof(nc->enemies));
+            reset_levelup(nc);
             return -1;
         default:
             break;
@@ -153,14 +191,23 @@ int network_client_send_input(NetworkClient *nc, int8_t x, int8_t y)
     return 0;
 }
 
-int network_client_send_upgrade_choice(NetworkClient *nc, uint8_t index)
+int network_client_send_spell_choice(NetworkClient *nc, uint32_t spell_id)
 {
-    nc->levelup_pending = false;
-    if (nc->peer == NULL || index >= UPGRADE_CHOICES) return -1;
-    UpgradeChoicePacket choice = {.type = PACKET_UPGRADE_CHOICE, .index = index};
+    if (nc->offer_count <= 0) return -1;
+
+    /* L'offre est traitee : on passe a la suivante dans la file. */
+    nc->offer_count--;
+    memmove(&nc->offers[0], &nc->offers[1], nc->offer_count * sizeof(nc->offers[0]));
+
+    if (nc->peer == NULL) return -1;
+    SpellChoicePacket choice = {
+        .type = PACKET_SPELL_CHOICE,
+        .player_id = nc->player_id,
+        .spells = {spell_id},
+    };
     ENetPacket *packet = enet_packet_create(&choice, sizeof(choice), ENET_PACKET_FLAG_RELIABLE);
     if (packet == NULL) return -1;
-    if (enet_peer_send(nc->peer, 1, packet) < 0) {
+    if (enet_peer_send(nc->peer, 0, packet) < 0) {
         enet_packet_destroy(packet);
         return -1;
     }

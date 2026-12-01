@@ -1,6 +1,6 @@
 #include "game.h"
-#include "levelup.h"
 #include "game_config.h"
+#include "levelup.h"
 #include "map.h"
 #include "protocol.h"
 #include <math.h>
@@ -19,6 +19,8 @@
 #define TILE_GROUND_B TILE_IDX(2, 1)   /* idx 38 */
 static const int WALL_TILES[3] = {TILE_IDX(30, 18), TILE_IDX(25, 18), TILE_IDX(34, 22)};
 
+/* Une spritesheet d'animation : frames carrees de SPRITE_NATIVE px sur une
+   seule ligne horizontale (direction droite ; on retourne pour la gauche). */
 typedef struct {
     Texture2D sheet;
     int frames;
@@ -29,7 +31,7 @@ static Texture2D load_texture_fallback(const char *path)
 {
     Texture2D t = LoadTexture(path);
     if (!IsTextureValid(t))
-        t = LoadTexture(TextFormat("../%s", path));
+        t = LoadTexture(TextFormat("../%s", path)); /* lance depuis build/ */
     return t;
 }
 
@@ -56,7 +58,6 @@ static void draw_tile(Texture2D tm, int idx, int px, int py)
     Rectangle dst = {(float)px, (float)py, TILE_SIZE, TILE_SIZE};
     DrawTexturePro(tm, src, dst, (Vector2){0.0f, 0.0f}, 0.0f, WHITE);
 }
-
 /* Dessine une frame centree sur le cercle de collision (pos = son centre).
    `facing` = -1 retourne le sprite horizontalement.
    Retombe sur un cercle si la texture est absente. */
@@ -82,51 +83,64 @@ void game_run(NetworkClient *nc)
     Camera2D camera = {0};
     camera.zoom = 2.0f; /* > 1.0 = zoom sur le joueur (molette pour ajuster) */
     SetTargetFPS(GAME_TICK_RATE);
-
-    LevelUpScreen levelup = {0};
-    bool debug_offer = false;
-    uint8_t debug_choices[UPGRADE_CHOICES];
+    double last_stats_print = GetTime();
 
     /* Sprites Tiny Swords (Archer noir) : idle = 6 frames, run = 4 frames. */
     AnimSheet idle, run;
-    anim_load(&idle, "assets/monk_idle.png", IDLE_FPS);
-    anim_load(&run, "assets/monk_run.png", RUN_FPS);
+    anim_load(&idle, "assets/archer_idle.png", IDLE_FPS);
+    anim_load(&run, "assets/archer_run.png", RUN_FPS);
     Texture2D tilemap = load_texture_fallback("assets/tilemap.png");
     int frame = 0;
     float frame_timer = 0.0f;
     float facing = 1.0f;
 
+    LevelUpScreen levelup = {0};
+    levelup_load(&levelup);
+    /* Offre de test locale (F1 en Debug), independante du serveur. */
+    bool debug_offer = false;
+    uint32_t debug_spells[SPELL_CHOICES];
+
     while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
         network_client_poll(nc); /* entretient la connexion et lit les reponses */
 
 #ifndef NDEBUG
-        if (IsKeyPressed(KEY_F1) && !nc->levelup_pending && !debug_offer) {
-            upgrade_roll_choices(debug_choices);
+        if (IsKeyPressed(KEY_F1) && nc->offer_count == 0 && !debug_offer) {
+            levelup_roll_debug_offer(debug_spells);
             debug_offer = true;
         }
 #endif
 
-        float dx = 0.0f, dy = 0.0f;
-        bool choosing = nc->levelup_pending || debug_offer;
-        if (choosing) {
-            /* Pendant le choix, le joueur ne bouge plus (input 0,0 envoye au serveur). */
-            int picked = levelup_update(&levelup);
-            if (picked >= 0) {
-                if (debug_offer) {
-                    printf("[debug] carte choisie : %s\n",
-                           upgrade_name((UpgradeId)debug_choices[picked]));
-                    debug_offer = false;
-                } else {
-                    network_client_send_upgrade_choice(nc, (uint8_t)picked);
+        if (nc->peer != NULL && GetTime() - last_stats_print >= 2.0) {
+            last_stats_print = GetTime();
+            for (int i = 0; i < MAX_PLAYERS; i++)
+                if (nc->players[i].active && nc->players[i].id == nc->player_id) {
+                    printf("Joueur %u | Niveau %d | XP %d\n",
+                           nc->player_id, nc->players[i].level, nc->players[i].xp);
+                    break;
                 }
-                levelup.selected = 0;
-            }
-        } else {
-            dx = (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) -
-                 (IsKeyDown(KEY_A) || IsKeyDown(KEY_Q) || IsKeyDown(KEY_LEFT));
-            dy = (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) -
-                 (IsKeyDown(KEY_W) || IsKeyDown(KEY_Z) || IsKeyDown(KEY_UP));
         }
+
+        /* Choix de sort non bloquant : on continue a lire le deplacement.
+           L'offre affichee est celle du serveur (file nc->offers), sinon celle de test. */
+        const LevelUpOffer *offer = nc->offer_count > 0 ? &nc->offers[0] : NULL;
+        const uint32_t *shown_spells = offer != NULL ? offer->spells
+                                     : debug_offer   ? debug_spells : NULL;
+        if (shown_spells != NULL) {
+            int picked = levelup_update(&levelup, shown_spells);
+            if (picked >= 0) {
+                uint32_t spell_id = shown_spells[picked];
+                printf("Sort choisi : %s\n", levelup_spell_name(spell_id));
+                levelup_on_pick(&levelup, spell_id);
+                if (offer != NULL)
+                    network_client_send_spell_choice(nc, spell_id);
+                else
+                    debug_offer = false;
+            }
+        }
+        float dx = (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) -
+                   (IsKeyDown(KEY_A) || IsKeyDown(KEY_Q) || IsKeyDown(KEY_LEFT));
+        float dy = (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) -
+                   (IsKeyDown(KEY_W) || IsKeyDown(KEY_Z) || IsKeyDown(KEY_UP));
         network_client_send_input(nc, (int8_t)dx, (int8_t)dy);
 
         /* Animation : sheet "run" quand le joueur bouge, "idle" sinon */
@@ -194,6 +208,36 @@ void game_run(NetworkClient *nc)
                 DrawText(TextFormat("J%u%s", other->id, self ? " (toi)" : ""),
                          (int)pos.x - 18, (int)pos.y - 30, 10, WHITE);
             }
+            for (int i = 0; i < MAX_ENEMIES; i++) {
+                const EnemyStatePacket *enemy = &nc->enemies[i];
+                if (!enemy->active) continue;
+                Vector2 pos = {enemy->x, enemy->y};
+                const char *name;
+                Color color;
+                Color outline;
+                switch ((EnemyType)enemy->enemy_type) {
+                    case ENEMY_TYPE_BAT:
+                        name = "Chauve-souris";
+                        color = PURPLE;
+                        outline = VIOLET;
+                        break;
+                    case ENEMY_TYPE_MINOTAUR:
+                        name = "Minotaure";
+                        color = DARKBROWN;
+                        outline = BROWN;
+                        break;
+                    case ENEMY_TYPE_SKELETON:
+                    default:
+                        name = "Squelette";
+                        color = BEIGE;
+                        outline = RAYWHITE;
+                        break;
+                }
+                DrawCircleV(pos, ENEMY_RADIUS, color);
+                DrawCircleLines((int)pos.x, (int)pos.y, ENEMY_RADIUS, outline);
+                DrawText(TextFormat("%s - Nv.%u", name, enemy->level),
+                         (int)pos.x - 45, (int)pos.y - 28, 14, WHITE);
+            }
         } else {
             draw_anim(current, frame, facing, player, WHITE);
             
@@ -203,15 +247,18 @@ void game_run(NetworkClient *nc)
         DrawText(nc->peer != NULL ? TextFormat("En ligne : %d/%d joueurs", count, MAX_PLAYERS) :
                  "Hors ligne - exploration locale", 12, 34, 16, LIGHTGRAY);
 
-        if (debug_offer)
-            levelup_draw(&levelup, 0, debug_choices);
-        else if (nc->levelup_pending)
-            levelup_draw(&levelup, nc->level, nc->levelup_choices);
+        /* Re-lu apres le choix : l'offre suivante de la file s'affiche directement. */
+        const InventoryPacket *inventory = nc->has_inventory ? &nc->inventory : NULL;
+        if (nc->offer_count > 0)
+            levelup_draw(&levelup, nc->offers[0].level, nc->offers[0].spells, inventory);
+        else if (debug_offer)
+            levelup_draw(&levelup, 0, debug_spells, inventory);
         EndDrawing();
     }
     anim_unload(&idle);
     anim_unload(&run);
     if (IsTextureValid(tilemap))
         UnloadTexture(tilemap);
+    levelup_unload(&levelup);
     network_client_send_input(nc, 0, 0);
 }
