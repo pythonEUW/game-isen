@@ -72,12 +72,13 @@ int network_server_poll(NetworkServer *network, World *world)
                 enet_packet_destroy(greeting);
 
             printf(
-                "Player [%u] | X: %.2f | Y: %.2f | Speed: %.2f | HP: %d | Active: %d\n",
+                "Player [%u] | X: %.2f | Y: %.2f | Speed: %.2f | HP: %d | LEVEL: %d | Active: %d\n",
                 player->id,
                 player->pos.x,
                 player->pos.y,
                 player->speed,
                 player->health,
+                player->level,
                 player->active
             );
 
@@ -101,6 +102,18 @@ int network_server_poll(NetworkServer *network, World *world)
                         player->input_x = input->input_x;
                         player->input_y = input->input_y;
 
+                        // Gain d'XP uniquement si le joueur se deplace.
+                        if (player->input_x != 0 || player->input_y != 0) {
+                            player->xp++;
+                            while ((long long)player->xp >=
+                                   xp_needed_for_level((int)player->level + 1)) {
+                                player->level++;
+                                printf("Joueur %u passe niveau %u\n",
+                                       player->id, player->level);
+                                // Paquet envoye uniquement a ce joueur (pas de broadcast).
+                                network_send_level_up(network, player);
+                            }
+                        }
                     }
                 }
             }
@@ -116,7 +129,6 @@ int network_server_poll(NetworkServer *network, World *world)
 
             if (player != NULL) {
                 world_remove_player(world, id);
-                // active passe a 0 : les clients retirent le joueur.
                 network_broadcast_player_state(network, player);
             }
             event.peer->data = NULL;
@@ -157,12 +169,40 @@ void network_broadcast_player_state(
         .x = player->pos.x,
         .y = player->pos.y,
         .health = player->health,
+        .level = player->level,
+        .xp = player->xp,
         .active = player->active
     };
 
     ENetPacket *packet = enet_packet_create(
         &state,
         sizeof(PlayerStatePacket),
+        ENET_PACKET_FLAG_RELIABLE
+    );
+
+    if (packet != NULL)
+        enet_host_broadcast(network->host, 1, packet);
+}
+
+void network_broadcast_enemy_state(
+    NetworkServer *network,
+    Enemy *enemy
+)
+{
+    EnemyStatePacket state = {
+        .type = PACKET_ENEMY_STATE,
+        .id = enemy->id,
+        .x = enemy->pos.x,
+        .y = enemy->pos.y,
+        .health = (int32_t)enemy->health,
+        .enemy_type = (uint8_t)enemy->type,
+        .level = enemy->level,
+        .active = enemy->active
+    };
+
+    ENetPacket *packet = enet_packet_create(
+        &state,
+        sizeof(EnemyStatePacket),
         ENET_PACKET_FLAG_RELIABLE
     );
 
@@ -181,4 +221,64 @@ void network_broadcast_world_state(
         if (player->active)
             network_broadcast_player_state(network, player);
     }
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        Enemy *enemy = &world->enemies[i];
+
+        if (enemy->active)
+            network_broadcast_enemy_state(network, enemy);
+    }
+}
+
+void network_send_level_up(
+    NetworkServer *network,
+    Player *player
+)
+{
+    // Retrouver le peer ENet du joueur via peer->data (stocké à la connexion).
+    ENetPeer *peer = NULL;
+    for (size_t i = 0; i < network->host->peerCount; i++) {
+        ENetPeer *p = &network->host->peers[i];
+        if (p->state == ENET_PEER_STATE_CONNECTED &&
+            (uint32_t)(uintptr_t)p->data == player->id) {
+            peer = p;
+            break;
+        }
+    }
+
+    if (peer == NULL)
+        return;
+
+    LevelUpPacket level_up = {
+        .type = PACKET_LEVEL_UP,
+        .player_id = player->id,
+        .new_level = player->level
+    };
+
+    ENetPacket *packet = enet_packet_create(
+        &level_up,
+        sizeof(level_up),
+        ENET_PACKET_FLAG_RELIABLE
+    );
+
+    if (packet != NULL && enet_peer_send(peer, 1, packet) < 0)
+        enet_packet_destroy(packet);
+
+    uint32_t spells[3];
+    size_t spell_count = 0;
+    spell_selection(spells, 3, &spell_count);
+
+    SpellChoicePacket spell_choice = {
+        .type = PACKET_SPELL_CHOICE,
+        .player_id = player->id
+    };
+    memcpy(spell_choice.spells, spells, spell_count * sizeof(uint32_t));
+
+    ENetPacket *choice_packet = enet_packet_create(
+        &spell_choice,
+        sizeof(spell_choice),
+        ENET_PACKET_FLAG_RELIABLE
+    );
+
+    if (choice_packet != NULL && enet_peer_send(peer, 1, choice_packet) < 0)
+        enet_packet_destroy(choice_packet);
 }
