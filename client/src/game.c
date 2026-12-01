@@ -11,6 +11,13 @@
 #define RUN_FPS       8   /* images par seconde de la course */
 #define IDLE_FPS      4   /* images par seconde de l'inaction */
 
+#define TILE_NATIVE   16  /* taille native d'une tuile dans la tilemap */
+#define TILEMAP_COLS  36  /* colonnes de tilemap.png (576/16) : grille 36 cols x 24 ligs */
+#define TILE_IDX(col, lig) ((col) + (lig) * TILEMAP_COLS)
+#define TILE_GROUND_A TILE_IDX(2, 1)   /* idx 0 */
+#define TILE_GROUND_B TILE_IDX(2, 1)   /* idx 38 */
+static const int WALL_TILES[3] = {TILE_IDX(30, 18), TILE_IDX(25, 18), TILE_IDX(34, 22)};
+
 /* Une spritesheet d'animation : frames carrees de SPRITE_NATIVE px sur une
    seule ligne horizontale (direction droite ; on retourne pour la gauche). */
 typedef struct {
@@ -19,11 +26,17 @@ typedef struct {
     float fps;
 } AnimSheet;
 
+static Texture2D load_texture_fallback(const char *path)
+{
+    Texture2D t = LoadTexture(path);
+    if (!IsTextureValid(t))
+        t = LoadTexture(TextFormat("../%s", path)); /* lance depuis build/ */
+    return t;
+}
+
 static void anim_load(AnimSheet *a, const char *path, float fps)
 {
-    a->sheet = LoadTexture(path);
-    if (!IsTextureValid(a->sheet))
-        a->sheet = LoadTexture(TextFormat("../%s", path)); /* lance depuis build/ */
+    a->sheet = load_texture_fallback(path);
     a->frames = IsTextureValid(a->sheet) ? a->sheet.width / SPRITE_NATIVE : 0;
     a->fps = fps;
 }
@@ -34,6 +47,16 @@ static void anim_unload(AnimSheet *a)
         UnloadTexture(a->sheet);
 }
 
+/* Dessine une tuile de la tilemap (idx = colonne + ligne * TILEMAP_COLS),
+   redimensionnee a TILE_SIZE a l'ecran. */
+static void draw_tile(Texture2D tm, int idx, int px, int py)
+{
+    Rectangle src = {(float)(idx % TILEMAP_COLS) * TILE_NATIVE,
+                     (float)(idx / TILEMAP_COLS) * TILE_NATIVE,
+                     TILE_NATIVE, TILE_NATIVE};
+    Rectangle dst = {(float)px, (float)py, TILE_SIZE, TILE_SIZE};
+    DrawTexturePro(tm, src, dst, (Vector2){0.0f, 0.0f}, 0.0f, WHITE);
+}
 /* Dessine une frame centree sur le cercle de collision (pos = son centre).
    `facing` = -1 retourne le sprite horizontalement.
    Retombe sur un cercle si la texture est absente. */
@@ -66,6 +89,7 @@ void game_run(NetworkClient *nc)
     AnimSheet idle, run;
     anim_load(&idle, "assets/archer_idle.png", IDLE_FPS);
     anim_load(&run, "assets/archer_run.png", RUN_FPS);
+    Texture2D tilemap = load_texture_fallback("assets/tilemap.png");
     int frame = 0;
     float frame_timer = 0.0f;
     float facing = 1.0f;
@@ -130,11 +154,17 @@ void game_run(NetworkClient *nc)
         BeginMode2D(camera);
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
-                Color color = map_is_solid(&map, x, y) ?
-                    (Color){70, 78, 89, 255} :
-                    ((x + y) % 2 ? (Color){40, 64, 44, 255} :
-                                   (Color){44, 69, 48, 255});
-                DrawRectangle(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE, color);
+                if (IsTextureValid(tilemap)) {
+                    int idx = map_is_solid(&map, x, y) ? WALL_TILES[(x * 7 + y * 13) % 3]
+                                : ((x + y) % 2 ? TILE_GROUND_B : TILE_GROUND_A);
+                    draw_tile(tilemap, idx, x * TILE_SIZE, y * TILE_SIZE);
+                } else {
+                    Color color = map_is_solid(&map, x, y) ?
+                        (Color){70, 78, 89, 255} :
+                        ((x + y) % 2 ? (Color){40, 64, 44, 255} :
+                                       (Color){44, 69, 48, 255});
+                    DrawRectangle(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE, color);
+                }
             }
         }
         int count = 0;
@@ -191,5 +221,7 @@ void game_run(NetworkClient *nc)
     }
     anim_unload(&idle);
     anim_unload(&run);
+    if (IsTextureValid(tilemap))
+        UnloadTexture(tilemap);
     network_client_send_input(nc, 0, 0);
 }
