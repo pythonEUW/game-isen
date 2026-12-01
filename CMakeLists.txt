@@ -45,10 +45,16 @@ add_executable(client
     client/src/menu.c
     client/src/game.c
     client/src/network_client.c
+    client/src/levelup.c
 )
 
 target_include_directories(client PRIVATE
     client/include
+)
+
+# Chemin absolu des sprites : le client marche quel que soit le dossier de lancement.
+target_compile_definitions(client PRIVATE
+    ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
 )
 
 target_link_libraries(client PRIVATE

@@ -1,5 +1,6 @@
 #include "game.h"
 #include "game_config.h"
+#include "levelup.h"
 #include "map.h"
 #include "protocol.h"
 #include <math.h>
@@ -94,8 +95,21 @@ void game_run(NetworkClient *nc)
     float frame_timer = 0.0f;
     float facing = 1.0f;
 
+    LevelUpScreen levelup = {0};
+    levelup_load(&levelup);
+    /* Offre de test locale (F1 en Debug), independante du serveur. */
+    bool debug_offer = false;
+    uint32_t debug_spells[SPELL_CHOICES];
+
     while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
         network_client_poll(nc); /* entretient la connexion et lit les reponses */
+
+#ifndef NDEBUG
+        if (IsKeyPressed(KEY_F1) && nc->offer_count == 0 && !debug_offer) {
+            levelup_roll_debug_offer(debug_spells);
+            debug_offer = true;
+        }
+#endif
 
         if (nc->peer != NULL && GetTime() - last_stats_print >= 2.0) {
             last_stats_print = GetTime();
@@ -107,7 +121,23 @@ void game_run(NetworkClient *nc)
                 }
         }
 
-
+        /* Choix de sort non bloquant : on continue a lire le deplacement.
+           L'offre affichee est celle du serveur (file nc->offers), sinon celle de test. */
+        const LevelUpOffer *offer = nc->offer_count > 0 ? &nc->offers[0] : NULL;
+        const uint32_t *shown_spells = offer != NULL ? offer->spells
+                                     : debug_offer   ? debug_spells : NULL;
+        if (shown_spells != NULL) {
+            int picked = levelup_update(&levelup, shown_spells);
+            if (picked >= 0) {
+                uint32_t spell_id = shown_spells[picked];
+                printf("Sort choisi : %s\n", levelup_spell_name(spell_id));
+                levelup_on_pick(&levelup, spell_id);
+                if (offer != NULL)
+                    network_client_send_spell_choice(nc, spell_id);
+                else
+                    debug_offer = false;
+            }
+        }
         float dx = (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) -
                    (IsKeyDown(KEY_A) || IsKeyDown(KEY_Q) || IsKeyDown(KEY_LEFT));
         float dy = (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) -
@@ -217,11 +247,19 @@ void game_run(NetworkClient *nc)
                 
         DrawText(nc->peer != NULL ? TextFormat("En ligne : %d/%d joueurs", count, MAX_PLAYERS) :
                  "Hors ligne - exploration locale", 12, 34, 16, LIGHTGRAY);
+
+        /* Re-lu apres le choix : l'offre suivante de la file s'affiche directement. */
+        const InventoryPacket *inventory = nc->has_inventory ? &nc->inventory : NULL;
+        if (nc->offer_count > 0)
+            levelup_draw(&levelup, nc->offers[0].level, nc->offers[0].spells, inventory);
+        else if (debug_offer)
+            levelup_draw(&levelup, 0, debug_spells, inventory);
         EndDrawing();
     }
     anim_unload(&idle);
     anim_unload(&run);
     if (IsTextureValid(tilemap))
         UnloadTexture(tilemap);
+    levelup_unload(&levelup);
     network_client_send_input(nc, 0, 0);
 }
