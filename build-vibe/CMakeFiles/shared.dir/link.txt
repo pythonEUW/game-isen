@@ -1,0 +1,2 @@
+/usr/bin/ar qc libshared.a CMakeFiles/shared.dir/shared/src/protocol.c.o CMakeFiles/shared.dir/shared/game/map.c.o
+/usr/bin/ranlib libshared.a

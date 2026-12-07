@@ -11,6 +11,7 @@ int network_client_connect(NetworkClient *nc, const char *address, uint16_t port
     nc->player_id = 0;
     memset(nc->players, 0, sizeof(nc->players));
     memset(nc->enemies, 0, sizeof(nc->enemies));
+    memset(nc->spells, 0, sizeof(nc->spells));
     nc->host = enet_host_create(NULL, 1, ENET_CHANNEL_COUNT, 0, 0);
     if (nc->host == NULL)
     {
@@ -104,6 +105,19 @@ int network_client_poll(NetworkClient *nc)
                             if (!nc->enemies[i].active) { slot = i; break; }
                     if (slot >= 0) nc->enemies[slot] = state;
                 }
+            } else if (event.packet->dataLength == sizeof(SpellStatePacket) &&
+                       event.packet->data[0] == PACKET_SPELL_STATE) {
+                SpellStatePacket state;
+                memcpy(&state, event.packet->data, sizeof(state));
+                if (state.id != 0 && isfinite(state.x) && isfinite(state.y)) {
+                    int slot = -1;
+                    for (int i = 0; i < MAX_PLAYERS; i++)
+                        if (nc->spells[i].id == state.id) { slot = i; break; }
+                    if (slot < 0 && state.active)
+                        for (int i = 0; i < MAX_PLAYERS; i++)
+                            if (!nc->spells[i].active) { slot = i; break; }
+                    if (slot >= 0) nc->spells[slot] = state;
+                }
             }
             enet_packet_destroy(event.packet);
             received = 1;
@@ -114,6 +128,7 @@ int network_client_poll(NetworkClient *nc)
             nc->player_id = 0;
             memset(nc->players, 0, sizeof(nc->players));
             memset(nc->enemies, 0, sizeof(nc->enemies));
+            memset(nc->spells, 0, sizeof(nc->spells));
             return -1;
         default:
             break;

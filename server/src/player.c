@@ -11,6 +11,7 @@ void player_init(Player *player,Inventory *inventory, uint32_t id)
         .id = id,
         .pos = {0.0f, 0.0f},
         .health = 100,
+        .speed = 1,
         .active = true,
         .level = 1,
         .xp = 0,

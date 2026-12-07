@@ -18,7 +18,8 @@ typedef enum {
     PACKET_INVENTORY = 4,
     PACKET_LEVEL_UP = 5,
     PACKET_SPELL_CHOICE = 6,
-    PACKET_ENEMY_STATE = 7
+    PACKET_ENEMY_STATE = 7,
+    PACKET_SPELL_STATE = 8
 } PacketType;
 
 typedef struct {
@@ -77,5 +78,15 @@ typedef struct {
     uint32_t level;
     uint8_t active;
 } EnemyStatePacket;
+
+typedef struct {
+    uint8_t type;
+    uint32_t id; /* id du joueur lanceur (un spell actif par joueur) */
+    float x;
+    float y;
+    int32_t health;
+    uint32_t level;
+    uint8_t active;
+} SpellStatePacket;
 
 #endif

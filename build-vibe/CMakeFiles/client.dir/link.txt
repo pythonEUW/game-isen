@@ -1,0 +1,1 @@
+/usr/bin/cc -Wl,--dependency-file=CMakeFiles/client.dir/link.d CMakeFiles/client.dir/client/src/main.c.o CMakeFiles/client.dir/client/src/menu.c.o CMakeFiles/client.dir/client/src/game.c.o CMakeFiles/client.dir/client/src/network_client.c.o -o client  libshared.a /usr/lib/libraylib.so.6.2.0 -lm /usr/lib/libenet.so

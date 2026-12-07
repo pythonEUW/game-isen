@@ -10,6 +10,7 @@ typedef struct
     uint32_t player_id;
     PlayerStatePacket players[MAX_PLAYERS];
     EnemyStatePacket enemies[MAX_ENEMIES];
+    SpellStatePacket spells[MAX_PLAYERS];
     ENetHost *host;
     ENetPeer *peer; /* NULL si pas connecte */
 } NetworkClient;

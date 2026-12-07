@@ -22,6 +22,12 @@ void network_broadcast_enemy_state(
     Enemy *enemy
 );
 
+void network_broadcast_spell_state(
+    NetworkServer *network,
+    const Spell *spell,
+    uint8_t active
+);
+
 void network_broadcast_world_state(
     NetworkServer *network,
     World *world
