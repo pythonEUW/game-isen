@@ -19,12 +19,15 @@
 #define TILE_GROUND_B TILE_IDX(2, 1)   /* idx 38 */
 static const int WALL_TILES[3] = {TILE_IDX(30, 18), TILE_IDX(25, 18), TILE_IDX(34, 22)};
 
-/* Une spritesheet d'animation : frames carrees de SPRITE_NATIVE px sur une
-   seule ligne horizontale (direction droite ; on retourne pour la gauche). */
+/* Une spritesheet d'animation : frames carrees de `native` px sur une
+   seule ligne horizontale (direction droite ; on retourne pour la gauche),
+   affichee en `draw` px a l'ecran. */
 typedef struct {
     Texture2D sheet;
     int frames;
     float fps;
+    int native;  /* taille d'une frame dans le PNG */
+    float draw;  /* taille d'affichage a l'ecran */
 } AnimSheet;
 
 static Texture2D load_texture_fallback(const char *path)
@@ -35,11 +38,13 @@ static Texture2D load_texture_fallback(const char *path)
     return t;
 }
 
-static void anim_load(AnimSheet *a, const char *path, float fps)
+static void anim_load(AnimSheet *a, const char *path, float fps, int native, float draw)
 {
     a->sheet = load_texture_fallback(path);
-    a->frames = IsTextureValid(a->sheet) ? a->sheet.width / SPRITE_NATIVE : 0;
+    a->frames = IsTextureValid(a->sheet) ? a->sheet.width / native : 0;
     a->fps = fps;
+    a->native = native;
+    a->draw = draw;
 }
 
 static void anim_unload(AnimSheet *a)
@@ -61,19 +66,48 @@ static void draw_tile(Texture2D tm, int idx, int px, int py)
 /* Dessine une frame centree sur le cercle de collision (pos = son centre).
    `facing` = -1 retourne le sprite horizontalement.
    Retombe sur un cercle si la texture est absente. */
-static void draw_anim(const AnimSheet *a, int frame, float facing, Vector2 pos, Color tint)
+static void draw_anim(const AnimSheet *a, int frame, float facing, Vector2 pos, float radius, Color tint)
 {
     if (IsTextureValid(a->sheet) && a->frames > 0) {
-        Rectangle src = {(float)(frame % a->frames) * SPRITE_NATIVE, 0.0f,
-                         facing * SPRITE_NATIVE, (float)SPRITE_NATIVE};
-        Rectangle dst = {pos.x - SPRITE_DRAW / 2.0f,
-                         pos.y - SPRITE_DRAW / 2.0f,
-                         SPRITE_DRAW, SPRITE_DRAW};
+        Rectangle src = {(float)(frame % a->frames) * a->native, 0.0f,
+                         facing * a->native, (float)a->native};
+        Rectangle dst = {pos.x - a->draw / 2.0f,
+                         pos.y - a->draw / 2.0f,
+                         a->draw, a->draw};
         DrawTexturePro(a->sheet, src, dst, (Vector2){0.0f, 0.0f}, 0.0f, tint);
     } else {
-        DrawCircleV(pos, PLAYER_RADIUS, tint);
+        DrawCircleV(pos, radius, tint);
     }
 }
+
+/* Sprites des ennemis (Enemy Pack Tiny Swords) : une sheet par EnemyType,
+   chargee une seule fois et partagee par tous les ennemis du meme type. */
+#define ENEMY_FPS 8
+
+#define MUSIC_PATH "assets/music.ogg" /* .ogg, .mp3, .wav ou .flac */
+
+static Music load_music_fallback(const char *path)
+{
+    Music m = LoadMusicStream(path);
+    if (!IsMusicValid(m))
+        m = LoadMusicStream(TextFormat("../%s", path)); /* lance depuis build/ */
+    return m;
+}
+
+typedef struct {
+    const char *name;
+    const char *path;
+    int native;
+    float draw;
+    AnimSheet anim;
+} EnemySprite;
+
+static EnemySprite enemy_sprites[] = {
+    [ENEMY_TYPE_SKELETON] = { "Squelette",      "assets/enemy_skull.png",    192, 80.0f },
+    [ENEMY_TYPE_BAT]      = { "Chauve-souris",  "assets/enemy_bat.png",      192, 48.0f },
+    [ENEMY_TYPE_MINOTAUR] = { "Minotaure",      "assets/enemy_minotaur.png", 320, 200.0f },
+};
+#define ENEMY_SPRITE_COUNT ((int)(sizeof enemy_sprites / sizeof enemy_sprites[0]))
 
 void game_run(NetworkClient *nc)
 {
@@ -90,12 +124,34 @@ void game_run(NetworkClient *nc)
 
     /* Sprites Tiny Swords (Archer noir) : idle = 6 frames, run = 4 frames. */
     AnimSheet idle, run;
-    anim_load(&idle, "assets/archer_idle.png", IDLE_FPS);
-    anim_load(&run, "assets/archer_run.png", RUN_FPS);
+    anim_load(&idle, "assets/archer_idle.png", IDLE_FPS, SPRITE_NATIVE, SPRITE_DRAW);
+    anim_load(&run, "assets/archer_run.png", RUN_FPS, SPRITE_NATIVE, SPRITE_DRAW);
     Texture2D tilemap = load_texture_fallback("assets/tilemap.png");
     int frame = 0;
     float frame_timer = 0.0f;
     float facing = 1.0f;
+
+    /* Sprites ennemis : une sheet par type, une frame globale partagee. */
+    for (int t = 0; t < ENEMY_SPRITE_COUNT; t++)
+        anim_load(&enemy_sprites[t].anim, enemy_sprites[t].path, ENEMY_FPS,
+                  enemy_sprites[t].native, enemy_sprites[t].draw);
+    int enemy_frame = 0;
+    float enemy_frame_timer = 0.0f;
+    /* Facing par ennemi, deduit du deplacement horizontal observe. */
+    float enemy_prev_x[MAX_ENEMIES] = {0};
+    float enemy_facing[MAX_ENEMIES] = {0};
+    bool enemy_seen[MAX_ENEMIES] = {false};
+    for (int i = 0; i < MAX_ENEMIES; i++)
+        enemy_facing[i] = 1.0f;
+
+    /* Musique de fond en boucle ; si le fichier est absent, on joue sans. */
+    Music music = load_music_fallback(MUSIC_PATH);
+    bool music_muted = false;
+    if (IsMusicValid(music)) {
+        music.looping = true;
+        SetMusicVolume(music, 0.5f);
+        PlayMusicStream(music);
+    }
 
     LevelUpScreen levelup = {0};
     levelup_load(&levelup);
@@ -105,6 +161,15 @@ void game_run(NetworkClient *nc)
 
     while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
         network_client_poll(nc); /* entretient la connexion et lit les reponses */
+
+        /* Le streaming audio se met a jour a chaque frame, M = mute. */
+        if (IsMusicValid(music)) {
+            UpdateMusicStream(music);
+            if (IsKeyPressed(KEY_M)) {
+                music_muted = !music_muted;
+                SetMusicVolume(music, music_muted ? 0.0f : 0.5f);
+            }
+        }
 
 #ifndef NDEBUG
         if (IsKeyPressed(KEY_F1) && nc->offer_count == 0 && !debug_offer) {
@@ -158,6 +223,32 @@ void game_run(NetworkClient *nc)
             }
         }
 
+        /* Animation globale des ennemis (tous synchronises sur la meme frame). */
+        enemy_frame_timer += GetFrameTime();
+        if (enemy_frame_timer >= 1.0f / ENEMY_FPS) {
+            enemy_frame_timer -= 1.0f / ENEMY_FPS;
+            enemy_frame++;
+        }
+
+        /* Facing des ennemis : si l'ennemi s'est deplace vers la gauche entre
+           deux paquets, on retourne son sprite (comme le joueur avec dx). */
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            const EnemyStatePacket *enemy = &nc->enemies[i];
+            if (!enemy->active) {
+                enemy_seen[i] = false;
+                continue;
+            }
+            if (!enemy_seen[i]) {
+                enemy_prev_x[i] = enemy->x;
+                enemy_seen[i] = true;
+            } else {
+                float mvx = enemy->x - enemy_prev_x[i];
+                if (mvx < 0.0f) enemy_facing[i] = -1.0f;
+                else if (mvx > 0.0f) enemy_facing[i] = 1.0f;
+                enemy_prev_x[i] = enemy->x;
+            }
+        }
+
         if (nc->peer != NULL) {
             for (int i = 0; i < MAX_PLAYERS; i++)
                 if (nc->players[i].active && nc->players[i].id == nc->player_id)
@@ -207,7 +298,7 @@ void game_run(NetworkClient *nc)
                 count++;
                 bool self = other->id == nc->player_id;
                 Vector2 pos = {other->x, other->y};
-                draw_anim(current, frame, facing, pos, WHITE);
+                draw_anim(current, frame, facing, pos, PLAYER_RADIUS, WHITE);
                 DrawText(TextFormat("J%u%s", other->id, self ? " (toi)" : ""),
                          (int)pos.x - 18, (int)pos.y - 30, 10, WHITE);
             }
@@ -215,30 +306,12 @@ void game_run(NetworkClient *nc)
                 const EnemyStatePacket *enemy = &nc->enemies[i];
                 if (!enemy->active) continue;
                 Vector2 pos = {enemy->x, enemy->y};
-                const char *name;
-                Color color;
-                Color outline;
-                switch ((EnemyType)enemy->enemy_type) {
-                    case ENEMY_TYPE_BAT:
-                        name = "Chauve-souris";
-                        color = PURPLE;
-                        outline = VIOLET;
-                        break;
-                    case ENEMY_TYPE_MINOTAUR:
-                        name = "Minotaure";
-                        color = DARKBROWN;
-                        outline = BROWN;
-                        break;
-                    case ENEMY_TYPE_SKELETON:
-                    default:
-                        name = "Squelette";
-                        color = BEIGE;
-                        outline = RAYWHITE;
-                        break;
-                }
-                DrawCircleV(pos, ENEMY_RADIUS, color);
-                DrawCircleLines((int)pos.x, (int)pos.y, ENEMY_RADIUS, outline);
-                DrawText(TextFormat("%s - Nv.%u", name, enemy->level),
+                int type = enemy->enemy_type;
+                if (type < 0 || type >= ENEMY_SPRITE_COUNT)
+                    type = ENEMY_TYPE_SKELETON;
+                const EnemySprite *es = &enemy_sprites[type];
+                draw_anim(&es->anim, enemy_frame, enemy_facing[i], pos, ENEMY_RADIUS, WHITE);
+                DrawText(TextFormat("%s - Nv.%u", es->name, enemy->level),
                          (int)pos.x - 45, (int)pos.y - 28, 14, WHITE);
             }
             for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -254,8 +327,8 @@ void game_run(NetworkClient *nc)
                     DrawCircleV(pos, 8.0f, ORANGE); /* repli si le sprite n'est pas charge */
             }
         } else {
-            draw_anim(current, frame, facing, player, WHITE);
-            
+            draw_anim(current, frame, facing, player, PLAYER_RADIUS, WHITE);
+
         }
         EndMode2D();
                 
@@ -272,8 +345,12 @@ void game_run(NetworkClient *nc)
     }
     anim_unload(&idle);
     anim_unload(&run);
+    for (int t = 0; t < ENEMY_SPRITE_COUNT; t++)
+        anim_unload(&enemy_sprites[t].anim);
     if (IsTextureValid(tilemap))
         UnloadTexture(tilemap);
+    if (IsMusicValid(music))
+        UnloadMusicStream(music);
     levelup_unload(&levelup);
     network_client_send_input(nc, 0, 0);
     UnloadTexture(spell_texture);
