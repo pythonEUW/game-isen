@@ -64,6 +64,13 @@ target_link_libraries(client PRIVATE
     m
 )
 
+# Copie les assets (ex: assets/spell.png) à côté du binaire client
+add_custom_command(TARGET client POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/client/assets
+            $<TARGET_FILE_DIR:client>/assets
+)
+
 # ==========================================
 # Serveur - ENet
 # ==========================================
@@ -75,6 +82,7 @@ add_executable(server
     server/src/enemy.c
     server/src/world.c
     server/src/player.c
+    server/src/spell.c
 )
 
 target_include_directories(server PRIVATE

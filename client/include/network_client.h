@@ -33,6 +33,8 @@ typedef struct
     InventoryPacket inventory;
     bool has_inventory;
 
+    /* Etats des sorts actifs recus (PACKET_SPELL_STATE). */
+    SpellStatePacket spells[MAX_PLAYERS];
     ENetHost *host;
     ENetPeer *peer; /* NULL si pas connecte */
 } NetworkClient;

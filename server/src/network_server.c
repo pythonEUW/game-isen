@@ -210,6 +210,32 @@ void network_broadcast_enemy_state(
         enet_host_broadcast(network->host, 1, packet);
 }
 
+void network_broadcast_spell_state(
+    NetworkServer *network,
+    const Spell *spell,
+    uint8_t active
+)
+{
+    SpellStatePacket state = {
+        .type = PACKET_SPELL_STATE,
+        .id = spell->id,
+        .x = spell->pos.x,
+        .y = spell->pos.y,
+        .health = (int32_t)spell->health,
+        .level = spell->level,
+        .active = active
+    };
+
+    ENetPacket *packet = enet_packet_create(
+        &state,
+        sizeof(state),
+        ENET_PACKET_FLAG_RELIABLE
+    );
+
+    if (packet != NULL)
+        enet_host_broadcast(network->host, 1, packet);
+}
+
 void network_broadcast_world_state(
     NetworkServer *network,
     World *world
@@ -226,6 +252,12 @@ void network_broadcast_world_state(
 
         if (enemy->active)
             network_broadcast_enemy_state(network, enemy);
+    }
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        Spell *spell = &world->spells[i];
+        uint8_t active = world->players[i].active && !world_is_dead(spell->health);
+
+        network_broadcast_spell_state(network, spell, active);
     }
 }
 

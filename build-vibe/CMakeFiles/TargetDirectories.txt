@@ -1,0 +1,5 @@
+/home/python/Projets/game-isen/build-vibe/CMakeFiles/shared.dir
+/home/python/Projets/game-isen/build-vibe/CMakeFiles/client.dir
+/home/python/Projets/game-isen/build-vibe/CMakeFiles/server.dir
+/home/python/Projets/game-isen/build-vibe/CMakeFiles/edit_cache.dir
+/home/python/Projets/game-isen/build-vibe/CMakeFiles/rebuild_cache.dir

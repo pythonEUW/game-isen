@@ -84,6 +84,8 @@ void game_run(NetworkClient *nc)
     camera.zoom = 2.0f; /* > 1.0 = zoom sur le joueur (molette pour ajuster) */
     SetTargetFPS(GAME_TICK_RATE);
 
+    Texture2D spell_texture = LoadTexture("assets/spell.png"); /* sprite de test des attaques */
+
     double last_stats_print = GetTime();
 
     /* Sprites Tiny Swords (Archer noir) : idle = 6 frames, run = 4 frames. */
@@ -239,6 +241,18 @@ void game_run(NetworkClient *nc)
                 DrawText(TextFormat("%s - Nv.%u", name, enemy->level),
                          (int)pos.x - 45, (int)pos.y - 28, 14, WHITE);
             }
+            for (int i = 0; i < MAX_PLAYERS; i++) {
+                const SpellStatePacket *spell = &nc->spells[i];
+                if (!spell->active || spell->id == 0) continue;
+                Vector2 pos = {spell->x, spell->y};
+                if (IsTextureValid(spell_texture))
+                    DrawTexturePro(spell_texture,
+                                   (Rectangle){0, 0, (float)spell_texture.width, (float)spell_texture.height},
+                                   (Rectangle){pos.x - 12, pos.y - 12, 24, 24},
+                                   (Vector2){0, 0}, 0.0f, WHITE);
+                else
+                    DrawCircleV(pos, 8.0f, ORANGE); /* repli si le sprite n'est pas charge */
+            }
         } else {
             draw_anim(current, frame, facing, player, WHITE);
             
@@ -262,4 +276,5 @@ void game_run(NetworkClient *nc)
         UnloadTexture(tilemap);
     levelup_unload(&levelup);
     network_client_send_input(nc, 0, 0);
+    UnloadTexture(spell_texture);
 }

@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/python/Projets/game-isen/build-vibe/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

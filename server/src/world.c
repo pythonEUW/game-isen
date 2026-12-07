@@ -2,6 +2,8 @@
 #include "world.h"
 
 #include "game_config.h"
+#include "inventory.h"
+#include "spell.h"
 
 #include <raylib.h>
 #include <stddef.h>
@@ -23,12 +25,15 @@ Player *world_add_player(World *world)
     for (int i = 0; i < MAX_PLAYERS; i++) {
         if (!world->players[i].active) {
             Player *player = &world->players[i];
+            Inventory *inventory = &world->inventories[i];
 
-            player_init(player,
+            player_init(player,inventory,
                         world->next_player_id++
             );
 
-            // World placement and movement speed are configured outside player.c.
+            spell_init(player, &world->spells[i]);
+
+
             player->pos = (Vector2){
                 PLAYER_SPAWN_X + i * PLAYER_SPAWN_SPACING,
                 PLAYER_SPAWN_Y
@@ -98,6 +103,57 @@ void world_remove_enemy(World *world, uint32_t id)
         enemy->active = false;
 }
 
+Enemy *world_find_closest_enemy(World *world, Vector2 position)
+{
+    Enemy *closest = NULL;
+    float closest_distance = 0.0f;
+
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        Enemy *enemy = &world->enemies[i];
+        if (!enemy->active)
+            continue;
+
+        float dx = enemy->pos.x - position.x;
+        float dy = enemy->pos.y - position.y;
+        float distance = dx * dx + dy * dy;
+
+        if (closest == NULL || distance < closest_distance) {
+            closest = enemy;
+            closest_distance = distance;
+        }
+    }
+
+    return closest;
+}
+
+bool world_is_dead(uint32_t health)
+{
+    return health == 0;
+}
+
+void world_apply_damage(uint32_t *health, uint32_t damage)
+{
+    if (health == NULL)
+        return;
+
+    *health = damage >= *health ? 0 : *health - damage;
+}
+
+void world_despawn_dead(World *world)
+{
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        Player *player = &world->players[i];
+        if (player->active && world_is_dead(player->health))
+            player->active = false;
+    }
+
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        Enemy *enemy = &world->enemies[i];
+        if (enemy->active && world_is_dead(enemy->health))
+            enemy->active = false;
+    }
+}
+
 static Player *world_find_closest_player(World *world, Vector2 position)
 {
     Player *closest = NULL;
@@ -141,6 +197,19 @@ void world_update(World *world, float dt)
         map_move_circle(&world->map, &player->pos.x, &player->pos.y,
                         next.pos.x - player->pos.x,
                         next.pos.y - player->pos.y, PLAYER_RADIUS);
+
+        // Attaque automatique : lancée dès que le cooldown est prêt,
+        // puis le spell actif du joueur avance vers sa cible.
+        if (world->attack_cooldown[i] > 0.0f) {
+            world->attack_cooldown[i] -= dt;
+        } else {
+            spell_init(player, &world->spells[i]);
+            world->spells[i].id = player->id;
+            world->attack_cooldown[i] = (float)world->spells[i].cooldown;
+        }
+
+        if (!world_is_dead(world->spells[i].health))
+            spell_update(world, &world->spells[i]);
     }
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -165,4 +234,7 @@ void world_update(World *world, float dt)
                         dy / distance * enemy->speed * dt,
                         ENEMY_RADIUS);
     }
+
+    // Despawn centralisé : toute entité à 0 pv est retirée de la map.
+    world_despawn_dead(world);
 }

@@ -9,6 +9,7 @@
 #define GAME_PORT 7777
 #define MAX_PLAYERS 4
 #define ENET_CHANNEL_COUNT 2
+#define MAX_SPELLS 5
 
 typedef enum {
     PACKET_PLAYER_STATE = 1,
@@ -17,7 +18,8 @@ typedef enum {
     PACKET_INVENTORY = 4,
     PACKET_LEVEL_UP = 5,
     PACKET_SPELL_CHOICE = 6,
-    PACKET_ENEMY_STATE = 7
+    PACKET_ENEMY_STATE = 7,
+    PACKET_SPELL_STATE = 8
 } PacketType;
 
 typedef struct {
@@ -48,17 +50,16 @@ typedef struct {
     uint32_t new_level;
 } LevelUpPacket;
 
-
 typedef struct {
     uint32_t spell_id;
     uint32_t level;
-} InventorySlot;
+} InventorySlotPacket;
 
 typedef struct {
     uint8_t type;
     uint32_t player_id;
     uint32_t count;
-    InventorySlot slots[MAX_SPELLS];
+    InventorySlotPacket slots[MAX_SPELLS];
 } InventoryPacket;
 
 typedef struct {
@@ -77,5 +78,15 @@ typedef struct {
     uint32_t level;
     uint8_t active;
 } EnemyStatePacket;
+
+typedef struct {
+    uint8_t type;
+    uint32_t id; /* id du joueur lanceur (un spell actif par joueur) */
+    float x;
+    float y;
+    int32_t health;
+    uint32_t level;
+    uint8_t active;
+} SpellStatePacket;
 
 #endif
