@@ -210,7 +210,6 @@ int network_client_send_spell_choice(NetworkClient *nc, uint32_t spell_id)
 {
     if (nc->offer_count <= 0) return -1;
 
-    /* L'offre est traitee : on passe a la suivante dans la file. */
     nc->offer_count--;
     memmove(&nc->offers[0], &nc->offers[1], nc->offer_count * sizeof(nc->offers[0]));
 

@@ -3,6 +3,7 @@
 #include "levelup.h"
 #include "map.h"
 #include "protocol.h"
+#include "sound.h"
 #include <math.h>
 #include <stdio.h>
 #include <raylib.h>
@@ -85,6 +86,11 @@ static void draw_anim(const AnimSheet *a, int frame, float facing, Vector2 pos, 
 #define ENEMY_FPS 8
 
 #define MUSIC_PATH "assets/music.ogg" /* .ogg, .mp3, .wav ou .flac */
+#define MUSIC_VOLUME 0.5f
+
+/* Bruit de pas : boucle jouee tant que le joueur se deplace, en pause sinon. */
+#define FOOTSTEPS_PATH "assets/sounds/catfox_alex-running-in-wet-grass-235969.mp3"
+#define FOOTSTEPS_VOLUME 0.4f
 
 static Music load_music_fallback(const char *path)
 {
@@ -92,6 +98,58 @@ static Music load_music_fallback(const char *path)
     if (!IsMusicValid(m))
         m = LoadMusicStream(TextFormat("../%s", path)); /* lance depuis build/ */
     return m;
+}
+
+/* Sons des fleches. Le serveur ne signale ni tir ni impact : il envoie a
+   chaque tick l'etat de la fleche de chaque joueur (PACKET_SPELL_STATE).
+   - nouvelle fleche : elle (re)apparait, ou saute d'un coup jusqu'au tireur
+     (le serveur relance une fleche a chaque cooldown) ;
+   - tir : la nouvelle fleche commence a avancer (si aucun ennemi n'est en vue,
+     elle reste immobile et ne fait pas de bruit) ;
+   - impact : une fleche en vol devient inactive avec 0 pv (ennemi touche). */
+#define ARROW_RESPAWN_JUMP 24.0f /* deplacement entre 2 frames = nouvelle fleche */
+#define OTHER_PLAYER_VOLUME 0.5f /* fleches des autres joueurs, moins fort */
+
+typedef struct {
+    uint32_t id;  /* joueur tireur suivi dans ce slot (0 = aucun) */
+    bool active;
+    float x, y;
+    bool armed;   /* nouvelle fleche pas encore partie */
+    bool flying;  /* fleche partie : un impact est possible */
+} ArrowTrack;
+
+static void arrow_sounds_update(ArrowTrack tracks[MAX_PLAYERS], const NetworkClient *nc)
+{
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        const SpellStatePacket *s = &nc->spells[i];
+        ArrowTrack *t = &tracks[i];
+        /* Slot reattribue a un autre joueur : on repart de zero. Une fleche deja
+           active a ce moment est consideree en vol, pour entendre son impact. */
+        if (t->id != s->id)
+            *t = (ArrowTrack){.id = s->id, .active = s->active, .x = s->x, .y = s->y,
+                              .flying = s->active};
+        if (s->id == 0)
+            continue;
+
+        float volume = s->id == nc->player_id ? 1.0f : OTHER_PLAYER_VOLUME;
+        float moved = hypotf(s->x - t->x, s->y - t->y);
+
+        if (s->active && (!t->active || moved > ARROW_RESPAWN_JUMP)) {
+            t->armed = true;   /* nouvelle fleche, posee sur le tireur */
+            t->flying = false; /* l'ancienne a expire sans toucher */
+        } else if (s->active && t->armed && moved > 0.0f) {
+            sound_play(SFX_ARROW_SHOOT, volume);
+            t->armed = false;
+            t->flying = true;
+        } else if (!s->active && t->active && t->flying && s->health <= 0) {
+            sound_play(SFX_ARROW_IMPACT, volume);
+            t->flying = false;
+        }
+
+        t->active = s->active;
+        t->x = s->x;
+        t->y = s->y;
+    }
 }
 
 typedef struct {
@@ -149,9 +207,22 @@ void game_run(NetworkClient *nc)
     bool music_muted = false;
     if (IsMusicValid(music)) {
         music.looping = true;
-        SetMusicVolume(music, 0.5f);
+        SetMusicVolume(music, MUSIC_VOLUME);
         PlayMusicStream(music);
     }
+
+    /* Bruit de pas : charge en streaming (fichier de plusieurs secondes),
+       demarre au premier deplacement. Absent = pas de son, le jeu continue. */
+    Music footsteps = load_music_fallback(FOOTSTEPS_PATH);
+    bool footsteps_started = false;
+    if (IsMusicValid(footsteps)) {
+        footsteps.looping = true;
+        SetMusicVolume(footsteps, FOOTSTEPS_VOLUME);
+    }
+
+    sound_load();
+    ArrowTrack arrow_tracks[MAX_PLAYERS] = {0};
+    int prev_offers = 0; /* pour jouer le son de level up a chaque nouvelle offre */
 
     LevelUpScreen levelup = {0};
     levelup_load(&levelup);
@@ -162,14 +233,19 @@ void game_run(NetworkClient *nc)
     while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
         network_client_poll(nc); /* entretient la connexion et lit les reponses */
 
-        /* Le streaming audio se met a jour a chaque frame, M = mute. */
-        if (IsMusicValid(music)) {
-            UpdateMusicStream(music);
-            if (IsKeyPressed(KEY_M)) {
-                music_muted = !music_muted;
-                SetMusicVolume(music, music_muted ? 0.0f : 0.5f);
-            }
+        /* Le streaming audio se met a jour a chaque frame, M = mute (musique + pas). */
+        if (IsKeyPressed(KEY_M)) {
+            music_muted = !music_muted;
+            if (IsMusicValid(music))
+                SetMusicVolume(music, music_muted ? 0.0f : MUSIC_VOLUME);
+            if (IsMusicValid(footsteps))
+                SetMusicVolume(footsteps, music_muted ? 0.0f : FOOTSTEPS_VOLUME);
+            sound_set_muted(music_muted);
         }
+        if (IsMusicValid(music))
+            UpdateMusicStream(music);
+        if (IsMusicValid(footsteps))
+            UpdateMusicStream(footsteps);
 
 #ifndef NDEBUG
         if (IsKeyPressed(KEY_F1) && nc->offer_count == 0 && !debug_offer) {
@@ -177,6 +253,14 @@ void game_run(NetworkClient *nc)
             debug_offer = true;
         }
 #endif
+
+        /* Son de level up : une nouvelle offre de cartes vient d'arriver. */
+        int offers = nc->offer_count + (debug_offer ? 1 : 0);
+        if (offers > prev_offers)
+            sound_play(SFX_LEVEL_UP, 1.0f);
+        prev_offers = offers;
+
+        arrow_sounds_update(arrow_tracks, nc);
 
         if (nc->peer != NULL && GetTime() - last_stats_print >= 2.0) {
             last_stats_print = GetTime();
@@ -187,7 +271,7 @@ void game_run(NetworkClient *nc)
                     break;
                 }
         }
-
+        
         /* Choix de sort non bloquant : on continue a lire le deplacement.
            L'offre affichee est celle du serveur (file nc->offers), sinon celle de test. */
         const LevelUpOffer *offer = nc->offer_count > 0 ? &nc->offers[0] : NULL;
@@ -198,6 +282,7 @@ void game_run(NetworkClient *nc)
             if (picked >= 0) {
                 uint32_t spell_id = shown_spells[picked];
                 printf("Sort choisi : %s\n", levelup_spell_name(spell_id));
+                sound_play(SFX_CARD_PICK, 1.0f);
                 levelup_on_pick(&levelup, spell_id);
                 if (offer != NULL)
                     network_client_send_spell_choice(nc, spell_id);
@@ -210,6 +295,19 @@ void game_run(NetworkClient *nc)
         float dy = (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) -
                    (IsKeyDown(KEY_W) || IsKeyDown(KEY_Z) || IsKeyDown(KEY_UP));
         network_client_send_input(nc, (int8_t)dx, (int8_t)dy);
+
+        /* Bruit de pas : reprend la ou il s'etait arrete, pour eviter de
+           rejouer toujours le meme debut a chaque petit deplacement. */
+        bool moving = dx != 0.0f || dy != 0.0f;
+        if (IsMusicValid(footsteps)) {
+            bool playing = IsMusicStreamPlaying(footsteps);
+            if (moving && !playing) {
+                if (footsteps_started) ResumeMusicStream(footsteps);
+                else { PlayMusicStream(footsteps); footsteps_started = true; }
+            } else if (!moving && playing) {
+                PauseMusicStream(footsteps);
+            }
+        }
 
         /* Animation : sheet "run" quand le joueur bouge, "idle" sinon */
         const AnimSheet *current = (dx != 0.0f || dy != 0.0f) ? &run : &idle;
@@ -351,6 +449,9 @@ void game_run(NetworkClient *nc)
         UnloadTexture(tilemap);
     if (IsMusicValid(music))
         UnloadMusicStream(music);
+    if (IsMusicValid(footsteps))
+        UnloadMusicStream(footsteps);
+    sound_unload();
     levelup_unload(&levelup);
     network_client_send_input(nc, 0, 0);
     UnloadTexture(spell_texture);
