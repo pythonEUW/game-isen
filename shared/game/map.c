@@ -67,6 +67,31 @@ bool map_is_solid(
     return map_get_tile(map, x, y) == TILE_WALL;
 }
 
+bool map_is_blocking(
+    const GameMap *map,
+    int x,
+    int y
+)
+{
+    if (map == NULL)
+        return true;
+    if (map_is_solid(map, x, y))
+        return true;
+    /* Tile above a horizontal wall: the wall sprite is 2 tiles tall and
+       overflows one tile upward, so this tile is covered and must block. */
+    if (y + 1 < MAP_HEIGHT && map_is_solid(map, x, y + 1) &&
+        ((x > 0 && map_is_solid(map, x - 1, y + 1)) ||
+         (x < MAP_WIDTH - 1 && map_is_solid(map, x + 1, y + 1))))
+        return true;
+    /* North border wall: its sprite is clamped and overflows one tile
+       downward instead, so the tile below it must block too. */
+    if (y == 1 && map_is_solid(map, x, 0) &&
+        ((x > 0 && map_is_solid(map, x - 1, 0)) ||
+         (x < MAP_WIDTH - 1 && map_is_solid(map, x + 1, 0))))
+        return true;
+    return false;
+}
+
 bool map_collides_circle(
     const GameMap *map,
     float x,
@@ -101,7 +126,7 @@ bool map_collides_circle(
     for (int ty = min_y; ty <= max_y; ty++) {
         for (int tx = min_x; tx <= max_x; tx++) {
 
-            if (!map_is_solid(map, tx, ty))
+            if (!map_is_blocking(map, tx, ty))
                 continue;
 
             float left = tx * TILE_SIZE;
