@@ -46,6 +46,7 @@ add_executable(client
     client/src/game.c
     client/src/network_client.c
     client/src/levelup.c
+    client/src/sound.c
 )
 
 target_include_directories(client PRIVATE
