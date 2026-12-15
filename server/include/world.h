@@ -15,6 +15,8 @@ typedef struct World {
     Enemy enemies[MAX_ENEMIES];
     Spell spells[MAX_PLAYERS];          /* un spell actif par joueur */
     float attack_cooldown[MAX_PLAYERS]; /* temps restant avant la prochaine attaque */
+    float survival_time;
+    float enemy_spawn_timer;
     uint32_t next_player_id;
     uint32_t next_enemy_id;
 } World;

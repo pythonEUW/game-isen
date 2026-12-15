@@ -95,7 +95,6 @@ static Music load_music_fallback(const char *path)
 }
 
 typedef struct {
-    const char *name;
     const char *path;
     int native;
     float draw;
@@ -103,9 +102,9 @@ typedef struct {
 } EnemySprite;
 
 static EnemySprite enemy_sprites[] = {
-    [ENEMY_TYPE_SKELETON] = { "Squelette",      "assets/enemy_skull.png",    192, 80.0f },
-    [ENEMY_TYPE_BAT]      = { "Chauve-souris",  "assets/enemy_bat.png",      192, 48.0f },
-    [ENEMY_TYPE_MINOTAUR] = { "Minotaure",      "assets/enemy_minotaur.png", 320, 200.0f },
+    [ENEMY_TYPE_SKELETON] = { "assets/enemy_skull.png",    192, 80.0f },
+    [ENEMY_TYPE_BAT]      = { "assets/enemy_bat.png",      192, 48.0f },
+    [ENEMY_TYPE_MINOTAUR] = { "assets/enemy_minotaur.png", 320, 200.0f },
 };
 #define ENEMY_SPRITE_COUNT ((int)(sizeof enemy_sprites / sizeof enemy_sprites[0]))
 
@@ -311,8 +310,6 @@ void game_run(NetworkClient *nc)
                     type = ENEMY_TYPE_SKELETON;
                 const EnemySprite *es = &enemy_sprites[type];
                 draw_anim(&es->anim, enemy_frame, enemy_facing[i], pos, ENEMY_RADIUS, WHITE);
-                DrawText(TextFormat("%s - Nv.%u", es->name, enemy->level),
-                         (int)pos.x - 45, (int)pos.y - 28, 14, WHITE);
             }
             for (int i = 0; i < MAX_PLAYERS; i++) {
                 const SpellStatePacket *spell = &nc->spells[i];
