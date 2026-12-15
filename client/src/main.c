@@ -25,6 +25,7 @@ int main(int argc, char **argv)
         network_client_disconnect(&nc);
         return EXIT_FAILURE;
     }
+    InitAudioDevice(); /* musique + sons ; echoue silencieusement sans materiel audio */
     // Escape belongs to the menu/game navigation; the close button still quits.
     SetExitKey(KEY_NULL);
     SetTargetFPS(GAME_TICK_RATE);
@@ -35,6 +36,8 @@ int main(int argc, char **argv)
             game_run(&nc);
     }
     network_client_disconnect(&nc);
+    if (IsAudioDeviceReady())
+        CloseAudioDevice();
     CloseWindow();
     return EXIT_SUCCESS;
 }
