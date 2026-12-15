@@ -142,11 +142,13 @@ int network_client_poll(NetworkClient *nc)
                 SpellStatePacket state;
                 memcpy(&state, event.packet->data, sizeof(state));
                 if (state.id != 0 && isfinite(state.x) && isfinite(state.y)) {
+                    /* Cle = (id joueur, arrow_index) : index = joueur * MAX_ARROWS_PER_PLAYER + arrow_index */
                     int slot = -1;
-                    for (int i = 0; i < MAX_PLAYERS; i++)
-                        if (nc->spells[i].id == state.id) { slot = i; break; }
+                    for (int i = 0; i < MAX_PLAYERS * MAX_ARROWS_PER_PLAYER; i++)
+                        if (nc->spells[i].id == state.id &&
+                            nc->spells[i].arrow_index == state.arrow_index) { slot = i; break; }
                     if (slot < 0 && state.active)
-                        for (int i = 0; i < MAX_PLAYERS; i++)
+                        for (int i = 0; i < MAX_PLAYERS * MAX_ARROWS_PER_PLAYER; i++)
                             if (!nc->spells[i].active) { slot = i; break; }
                     if (slot >= 0) nc->spells[slot] = state;
                 }

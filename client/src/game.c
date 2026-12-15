@@ -200,9 +200,9 @@ typedef struct {
     bool flying;  /* fleche partie : un impact est possible */
 } ArrowTrack;
 
-static void arrow_sounds_update(ArrowTrack tracks[MAX_PLAYERS], const NetworkClient *nc)
+static void arrow_sounds_update(ArrowTrack tracks[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER], const NetworkClient *nc)
 {
-    for (int i = 0; i < MAX_PLAYERS; i++) {
+    for (int i = 0; i < MAX_PLAYERS * MAX_ARROWS_PER_PLAYER; i++) {
         const SpellStatePacket *s = &nc->spells[i];
         ArrowTrack *t = &tracks[i];
         /* Slot reattribue a un autre joueur : on repart de zero. Une fleche deja
@@ -239,12 +239,17 @@ typedef struct {
     int native;
     float draw;
     AnimSheet anim;
+    /* Animations speciales boss (Troll) : walk + attack. Inutilisees sinon. */
+    AnimSheet walk;
+    AnimSheet attack;
+    bool is_boss;
 } EnemySprite;
 
 static EnemySprite enemy_sprites[] = {
-    [ENEMY_TYPE_SKELETON] = { "assets/enemy_skull.png",    192, 80.0f },
-    [ENEMY_TYPE_BAT]      = { "assets/enemy_bat.png",      192, 48.0f },
-    [ENEMY_TYPE_MINOTAUR] = { "assets/enemy_minotaur.png", 320, 200.0f },
+    [ENEMY_TYPE_SKELETON] = { "assets/enemy_skull.png",    192, 80.0f,  .is_boss = false },
+    [ENEMY_TYPE_BAT]      = { "assets/enemy_bat.png",      192, 48.0f,  .is_boss = false },
+    [ENEMY_TYPE_MINOTAUR] = { "assets/enemy_minotaur.png", 320, 200.0f, .is_boss = false },
+    [ENEMY_TYPE_TROLL]    = { "assets/enemy_troll.png",    384, 160.0f, .is_boss = true },
 };
 #define ENEMY_SPRITE_COUNT ((int)(sizeof enemy_sprites / sizeof enemy_sprites[0]))
 
@@ -284,6 +289,11 @@ void game_run(NetworkClient *nc)
     for (int t = 0; t < ENEMY_SPRITE_COUNT; t++)
         anim_load(&enemy_sprites[t].anim, enemy_sprites[t].path, ENEMY_FPS,
                   enemy_sprites[t].native, enemy_sprites[t].draw);
+    /* Boss Troll : animations walk et attack en plus de l'idle. */
+    anim_load(&enemy_sprites[ENEMY_TYPE_TROLL].walk, "assets/enemy_troll_walk.png",
+              ENEMY_FPS, 384, 160.0f);
+    anim_load(&enemy_sprites[ENEMY_TYPE_TROLL].attack, "assets/enemy_troll_attack.png",
+              6.0f, 384, 160.0f);
     int enemy_frame = 0;
     float enemy_frame_timer = 0.0f;
     /* Facing par ennemi, deduit du deplacement horizontal observe. */
@@ -294,10 +304,10 @@ void game_run(NetworkClient *nc)
         enemy_facing[i] = 1.0f;
 
     /* Direction des fleches : angle deduit du deplacement entre deux paquets. */
-    float spell_prev_x[MAX_PLAYERS] = {0};
-    float spell_prev_y[MAX_PLAYERS] = {0};
-    float spell_angle[MAX_PLAYERS] = {0};
-    bool spell_seen[MAX_PLAYERS] = {false};
+    float spell_prev_x[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER] = {0};
+    float spell_prev_y[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER] = {0};
+    float spell_angle[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER] = {0};
+    bool spell_seen[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER] = {false};
 
     /* Musique de fond en boucle ; si le fichier est absent, on joue sans. */
     Music music = load_music_fallback(MUSIC_PATH);
@@ -318,7 +328,7 @@ void game_run(NetworkClient *nc)
     }
 
     sound_load();
-    ArrowTrack arrow_tracks[MAX_PLAYERS] = {0};
+    ArrowTrack arrow_tracks[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER] = {0};
     int prev_offers = 0; /* pour jouer le son de level up a chaque nouvelle offre */
 
     LevelUpScreen levelup = {0};
@@ -326,8 +336,11 @@ void game_run(NetworkClient *nc)
     /* Offre de test locale (F1 en Debug), independante du serveur. */
     bool debug_offer = false;
     uint32_t debug_spells[SPELL_CHOICES];
+    bool dead = false;          /* le joueur local est mort : retour au menu */
+    double death_time = 0.0;    /* moment de la mort pour l'ecran de game over */
 
-    while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
+    while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE) &&
+           !(dead && GetTime() - death_time >= 2.5)) {
         network_client_poll(nc); /* entretient la connexion et lit les reponses */
 
         /* Le streaming audio se met a jour a chaque frame, M = mute (musique + pas). */
@@ -410,7 +423,7 @@ void game_run(NetworkClient *nc)
            actif, hors ligne un cycle complet sur ESPACE / clic gauche. */
         if (nc->peer != NULL) {
             shoot_playing = false;
-            for (int i = 0; i < MAX_PLAYERS; i++)
+            for (int i = 0; i < MAX_PLAYERS * MAX_ARROWS_PER_PLAYER; i++)
                 if (nc->spells[i].active && nc->spells[i].id == nc->player_id)
                     shoot_playing = true;
         } else if (IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -461,7 +474,7 @@ void game_run(NetworkClient *nc)
         }
 
         /* Direction des fleches : angle atan2(dy, dx) du deplacement observe. */
-        for (int i = 0; i < MAX_PLAYERS; i++) {
+        for (int i = 0; i < MAX_PLAYERS * MAX_ARROWS_PER_PLAYER; i++) {
             const SpellStatePacket *spell = &nc->spells[i];
             if (!spell->active || spell->id == 0) {
                 spell_seen[i] = false;
@@ -483,8 +496,15 @@ void game_run(NetworkClient *nc)
 
         if (nc->peer != NULL) {
             for (int i = 0; i < MAX_PLAYERS; i++)
-                if (nc->players[i].active && nc->players[i].id == nc->player_id)
+                if (nc->players[i].active && nc->players[i].id == nc->player_id) {
                     player = (Vector2){nc->players[i].x, nc->players[i].y};
+                    /* Mort detectee : hp a 0 -> ecran de game over puis retour menu. */
+                    if (nc->players[i].health <= 0 && !dead) {
+                        dead = true;
+                        death_time = GetTime();
+                        printf("Joueur %u est mort.\n", nc->player_id);
+                    }
+                }
         } else {
             float length = sqrtf(dx * dx + dy * dy);
             if (length > 1.0f) { dx /= length; dy /= length; }
@@ -546,9 +566,32 @@ void game_run(NetworkClient *nc)
                 if (type < 0 || type >= ENEMY_SPRITE_COUNT)
                     type = ENEMY_TYPE_SKELETON;
                 const EnemySprite *es = &enemy_sprites[type];
-                draw_anim(&es->anim, enemy_frame, enemy_facing[i], pos, ENEMY_RADIUS, WHITE);
+                /* Boss Troll : anim attack s'il est proche du joueur local, walk sinon. */
+                const AnimSheet *anim = &es->anim;
+                if (es->is_boss) {
+                    float dxp = pos.x - player.x;
+                    float dyp = pos.y - player.y;
+                    bool close = dxp * dxp + dyp * dyp < 80.0f * 80.0f;
+                    anim = close ? &es->attack : &es->walk;
+                }
+                draw_anim(anim, enemy_frame, enemy_facing[i], pos, ENEMY_RADIUS, WHITE);
+                /* Barre de vie au-dessus de l'ennemi. */
+                int max_hp = (type == ENEMY_TYPE_BAT) ? 40 :
+                             (type == ENEMY_TYPE_MINOTAUR) ? 180 :
+                             (type == ENEMY_TYPE_TROLL) ? 500 : 100;
+                float bar_w = (type == ENEMY_TYPE_TROLL) ? 64.0f : 32.0f;
+                float ratio = enemy->health > 0 ? (float)enemy->health / max_hp : 0.0f;
+                if (ratio > 1.0f) ratio = 1.0f;
+                int bx = (int)pos.x - (int)(bar_w / 2);
+                int by = (int)pos.y - (es->is_boss ? 90 : 32);
+                DrawRectangle(bx, by, (int)bar_w, type == ENEMY_TYPE_TROLL ? 6 : 4, (Color){40, 40, 40, 255});
+                DrawRectangle(bx, by, (int)(bar_w * ratio), type == ENEMY_TYPE_TROLL ? 6 : 4,
+                              ratio > 0.5f ? GREEN : (ratio > 0.25f ? YELLOW : RED));
+                DrawText(TextFormat("%d/%d", enemy->health, max_hp), bx + 2, by - 10, 8, WHITE);
+                if (type == ENEMY_TYPE_TROLL)
+                    DrawText("BOSS", bx + (int)(bar_w / 2) - 14, by - 20, 10, RED);
             }
-            for (int i = 0; i < MAX_PLAYERS; i++) {
+            for (int i = 0; i < MAX_PLAYERS * MAX_ARROWS_PER_PLAYER; i++) {
                 const SpellStatePacket *spell = &nc->spells[i];
                 if (!spell->active || spell->id == 0) continue;
                 Vector2 pos = {spell->x, spell->y};
@@ -559,8 +602,18 @@ void game_run(NetworkClient *nc)
                                (Vector2){12, 12}, spell_angle[i], WHITE);
             }
             for (int i = 0; i < MAX_XP_ORBS; i++) {
-                const XpOrbStatePacket *orb = &nc->xp_orbs[i];
+                XpOrbStatePacket *orb = &nc->xp_orbs[i];
                 if (!orb->active || orb->id == 0) continue;
+                /* Ramassage local immediat : si le joueur local est assez proche,
+                   on marque l'orbe inactif pour qu'il disparaisse tout de suite
+                   (le serveur confirmera au prochain tick). */
+                if (orb->active) {
+                    float ox = orb->x - player.x;
+                    float oy = orb->y - player.y;
+                    if (ox * ox + oy * oy <= XP_ORB_PICKUP_RADIUS * XP_ORB_PICKUP_RADIUS)
+                        orb->active = false;
+                }
+                if (!orb->active) continue;
                 Vector2 pos = {orb->x, orb->y};
                 DrawCircleV(pos, XP_ORB_RADIUS, SKYBLUE);
                 DrawCircleLines((int)pos.x, (int)pos.y, XP_ORB_RADIUS, BLUE);
@@ -574,19 +627,65 @@ void game_run(NetworkClient *nc)
         DrawText(nc->peer != NULL ? TextFormat("En ligne : %d/%d joueurs", count, MAX_PLAYERS) :
                  "Hors ligne - exploration locale", 12, 34, 16, LIGHTGRAY);
 
+        /* Barres de vie et d'XP du joueur local (coin haut gauche). */
+        if (nc->peer != NULL) {
+            int hp = 0, level = 1, xp = 0;
+            for (int i = 0; i < MAX_PLAYERS; i++)
+                if (nc->players[i].active && nc->players[i].id == nc->player_id) {
+                    hp = nc->players[i].health;
+                    level = nc->players[i].level;
+                    xp = nc->players[i].xp;
+                }
+            /* Barre de vie */
+            float hp_ratio = hp > 0 ? (float)hp / PLAYER_HEALTH : 0.0f;
+            DrawRectangle(12, 56, 100, 10, (Color){40, 40, 40, 255});
+            DrawRectangle(12, 56, (int)(100 * hp_ratio), 10,
+                          hp_ratio > 0.5f ? GREEN : (hp_ratio > 0.25f ? YELLOW : RED));
+            DrawText(TextFormat("PV: %d/%d", hp, PLAYER_HEALTH), 14, 54, 10, WHITE);
+
+            /* Barre d'XP : meme formule que le serveur (100 * (level-1)^2). */
+            long long xp_base = 100LL * (level - 1) * (level - 1);
+            long long xp_next = 100LL * level * level;
+            long long xp_into_level = xp - xp_base;
+            long long xp_needed = xp_next - xp_base;
+            float xp_ratio = xp_needed > 0 ? (float)xp_into_level / (float)xp_needed : 0.0f;
+            if (xp_ratio > 1.0f) xp_ratio = 1.0f;
+            if (xp_ratio < 0.0f) xp_ratio = 0.0f;
+            DrawRectangle(12, 70, 100, 6, (Color){40, 40, 40, 255});
+            DrawRectangle(12, 70, (int)(100 * xp_ratio), 6, SKYBLUE);
+            DrawText(TextFormat("Niv.%d  XP: %d/%d", level, (int)xp_into_level, (int)xp_needed),
+                     14, 78, 10, WHITE);
+        }
+
         /* Re-lu apres le choix : l'offre suivante de la file s'affiche directement. */
         const InventoryPacket *inventory = nc->has_inventory ? &nc->inventory : NULL;
         if (nc->offer_count > 0)
             levelup_draw(&levelup, nc->offers[0].level, nc->offers[0].spells, inventory);
         else if (debug_offer)
             levelup_draw(&levelup, 0, debug_spells, inventory);
+
+        /* Ecran de mort : voile rouge + texte, retour au menu apres 2.5s. */
+        if (dead) {
+            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){80, 0, 0, 180});
+            const char *msg = "TU ES MORT";
+            DrawText(msg, GetScreenWidth()/2 - MeasureText(msg, 40)/2,
+                     GetScreenHeight()/2 - 30, 40, WHITE);
+            const char *sub = "Retour au menu...";
+            DrawText(sub, GetScreenWidth()/2 - MeasureText(sub, 16)/2,
+                     GetScreenHeight()/2 + 20, 16, LIGHTGRAY);
+        }
         EndDrawing();
     }
     anim_unload(&idle);
     anim_unload(&run);
     anim_unload(&shoot);
-    for (int t = 0; t < ENEMY_SPRITE_COUNT; t++)
+    for (int t = 0; t < ENEMY_SPRITE_COUNT; t++) {
         anim_unload(&enemy_sprites[t].anim);
+        if (enemy_sprites[t].is_boss) {
+            anim_unload(&enemy_sprites[t].walk);
+            anim_unload(&enemy_sprites[t].attack);
+        }
+    }
     if (IsTextureValid(tilemap))
         UnloadTexture(tilemap);
     if (IsTextureValid(wall_texture))

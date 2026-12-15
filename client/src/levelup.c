@@ -1,5 +1,6 @@
 #include "levelup.h"
 
+#include "game_config.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,10 +53,10 @@ typedef struct {
 } SpellInfo;
 
 static const SpellInfo SPELLS[] = {
-    {1, "Epee",          "Frappe au\ncorps a corps",    "icons/round_sword.png",  2.5f, 0.0f},
-    {2, "Baton magique", "Lance un\nprojectile",        "icons/round_staff.png",  2.5f, 0.0f},
-    {3, "Arc",           "Tire des fleches\na distance", "icons/round_arrow.png",  2.5f, 0.0f},
-    {4, "Bouclier",      "Reduit les\ndegats recus",    "icons/round_shield.png", 2.5f, 0.0f},
+    {SPELL_ATTACK_SPEED, "Rafale",         "Attaque plus\nvite (-15%/niv)",   "icons/round_arrow.png",  2.5f, 0.0f},
+    {SPELL_MOVE_SPEED,   "Bottes legeres", "Vitesse de\ndeplacement +",      "icons/round_shield.png", 2.5f, 0.0f},
+    {SPELL_MULTI_ARROW,  "Tir multiple",   "1 fleche, puis 2,\npuis cone de 3", "icons/round_arrow.png", 2.5f, 0.0f},
+    {SPELL_DAMAGE_UP,    "Puissance",      "Degats des\nfleches +10/niv",     "icons/round_sword.png",  2.5f, 0.0f},
 };
 #define SPELL_COUNT ((int)(sizeof(SPELLS) / sizeof(SPELLS[0])))
 _Static_assert(SPELL_COUNT <= LEVELUP_TRACKED_SPELLS, "agrandir LevelUpScreen.icons");

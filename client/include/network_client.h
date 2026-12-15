@@ -33,8 +33,9 @@ typedef struct
     InventoryPacket inventory;
     bool has_inventory;
 
-    /* Etats des sorts actifs recus (PACKET_SPELL_STATE). */
-    SpellStatePacket spells[MAX_PLAYERS];
+    /* Etats des sorts actifs recus (PACKET_SPELL_STATE).
+       Une case par (joueur, fleche) : index = joueur * MAX_ARROWS_PER_PLAYER + arrow_index. */
+    SpellStatePacket spells[MAX_PLAYERS * MAX_ARROWS_PER_PLAYER];
 
     /* Boules d'xp presentes sur la map (PACKET_XP_ORB). */
     XpOrbStatePacket xp_orbs[MAX_XP_ORBS];
