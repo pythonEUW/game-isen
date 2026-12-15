@@ -38,6 +38,15 @@ bool map_is_solid(
     int y
 );
 
+// Test if the tile blocks movement: solid itself, or visually covered by a
+// wall sprite that overflows one tile above a horizontal wall (below it for
+// the north border).
+bool map_is_blocking(
+    const GameMap *map,
+    int x,
+    int y
+);
+
 // Test if a circle collides with any solid tile in the map
 bool map_collides_circle(
     const GameMap *map,

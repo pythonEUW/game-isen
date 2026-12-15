@@ -12,6 +12,7 @@
 #define SPRITE_DRAW   72  /* taille d'affichage du sprite (48 x 1.5) */
 #define RUN_FPS       8   /* images par seconde de la course */
 #define IDLE_FPS      4   /* images par seconde de l'inaction */
+#define SHOOT_FPS     10  /* images par seconde de l'anim de tir */
 
 #define TILE_NATIVE   16  /* taille native d'une tuile dans la tilemap */
 #define TILEMAP_COLS  36  /* colonnes de tilemap.png (576/16) : grille 36 cols x 24 ligs */
@@ -64,6 +65,87 @@ static void draw_tile(Texture2D tm, int idx, int px, int py)
     Rectangle dst = {(float)px, (float)py, TILE_SIZE, TILE_SIZE};
     DrawTexturePro(tm, src, dst, (Vector2){0.0f, 0.0f}, 0.0f, WHITE);
 }
+/* Dessine les murs avec les sprites decoupes (assets/Tilemap_color1_*.png).
+   Les PNG font 64 px par case de 64 : on les dessine a TILE_SIZE/2 par case.
+   Segment horizontal : triple wall (3 cases x 2 de haut) par paquets de 3
+   cases (un mur de 10 = 3 triple walls + 1 wall simple), residu de 1-2
+   cases en wall simple, un par case. Segment vertical (mur de cote) :
+   top_triple_wall (1 case x 3 de haut) par paquets de 3, residu en top_wall,
+   et un vrai wall simple (moitie basse du sprite) sur la derniere case. */
+static void draw_wall_sprites(const GameMap *map, Texture2D triple, Texture2D wall,
+                              Texture2D top_triple, Texture2D top_wall)
+{
+    bool covered[MAP_HEIGHT][MAP_WIDTH] = {{false}};
+    for (int y = 0; y < MAP_HEIGHT; y++) {
+        for (int x = 0; x < MAP_WIDTH; x++) {
+            if (covered[y][x] || !map_is_solid(map, x, y))
+                continue;
+            int run_h = 0;
+            while (x + run_h < MAP_WIDTH && map_is_solid(map, x + run_h, y))
+                run_h++;
+            int run_v = 0;
+            while (y + run_v < MAP_HEIGHT && map_is_solid(map, x, y + run_v))
+                run_v++;
+            if (run_h >= run_v) {
+                /* Segment horizontal : le sprite de 2 cases de haut depasse
+                   d'une case vers le haut (clamp sur la bordure nord). */
+                int py = (y > 0) ? (y - 1) * TILE_SIZE : 0;
+                int cx = x;
+                int left = run_h;
+                while (left >= 3) {
+                    DrawTexturePro(triple, (Rectangle){0, 0, 192, 128},
+                        (Rectangle){(float)(cx * TILE_SIZE), (float)py,
+                                    3.0f * TILE_SIZE, 2.0f * TILE_SIZE},
+                        (Vector2){0, 0}, 0.0f, WHITE);
+                    covered[y][cx] = covered[y][cx + 1] = covered[y][cx + 2] = true;
+                    cx += 3;
+                    left -= 3;
+                }
+                while (left > 0) {
+                    DrawTexturePro(wall, (Rectangle){0, 0, 64, 128},
+                        (Rectangle){(float)(cx * TILE_SIZE), (float)py,
+                                    (float)TILE_SIZE, 2.0f * TILE_SIZE},
+                        (Vector2){0, 0}, 0.0f, WHITE);
+                    covered[y][cx] = true;
+                    cx++;
+                    left--;
+                }
+            } else {
+                /* Segment vertical (mur de cote) : top_triple_wall par
+                   paquets de 3 cases de haut, residu en top_wall, et un vrai
+                   wall simple (moitie basse) sur la derniere case. */
+                int cy = y;
+                int left = run_v;
+                while (left >= 3) {
+                    DrawTexturePro(top_triple, (Rectangle){0, 0, 64, 192},
+                        (Rectangle){(float)(x * TILE_SIZE), (float)(cy * TILE_SIZE),
+                                    (float)TILE_SIZE, 3.0f * TILE_SIZE},
+                        (Vector2){0, 0}, 0.0f, WHITE);
+                    covered[cy][x] = covered[cy + 1][x] = covered[cy + 2][x] = true;
+                    cy += 3;
+                    left -= 3;
+                }
+                while (left > 1) {
+                    DrawTexturePro(top_wall, (Rectangle){0, 0, 64, 64},
+                        (Rectangle){(float)(x * TILE_SIZE), (float)(cy * TILE_SIZE),
+                                    (float)TILE_SIZE, (float)TILE_SIZE},
+                        (Vector2){0, 0}, 0.0f, WHITE);
+                    covered[cy][x] = true;
+                    cy++;
+                    left--;
+                }
+                if (left == 1) {
+                    DrawTexturePro(wall, (Rectangle){0, 64, 64, 64},
+                        (Rectangle){(float)(x * TILE_SIZE), (float)(cy * TILE_SIZE),
+                                    (float)TILE_SIZE, (float)TILE_SIZE},
+                        (Vector2){0, 0}, 0.0f, WHITE);
+                    covered[cy][x] = true;
+                }
+            }
+        }
+    }
+}
+
 /* Dessine une frame centree sur le cercle de collision (pos = son centre).
    `facing` = -1 retourne le sprite horizontalement.
    Retombe sur un cercle si la texture est absente. */
@@ -176,15 +258,25 @@ void game_run(NetworkClient *nc)
     camera.zoom = 2.0f; /* > 1.0 = zoom sur le joueur (molette pour ajuster) */
     SetTargetFPS(GAME_TICK_RATE);
 
-    Texture2D spell_texture = LoadTexture("assets/spell.png"); /* sprite de test des attaques */
+    Texture2D spell_texture = load_texture_fallback("assets/Arrow.png"); /* sprite de test des attaques */
 
     double last_stats_print = GetTime();
 
-    /* Sprites Tiny Swords (Archer noir) : idle = 6 frames, run = 4 frames. */
-    AnimSheet idle, run;
+    /* Sprites Tiny Swords (Archer noir) : idle = 6 frames, run = 4, shoot = 8. */
+    AnimSheet idle, run, shoot;
     anim_load(&idle, "assets/archer_idle.png", IDLE_FPS, SPRITE_NATIVE, SPRITE_DRAW);
     anim_load(&run, "assets/archer_run.png", RUN_FPS, SPRITE_NATIVE, SPRITE_DRAW);
+    anim_load(&shoot, "assets/archer_shoot.png", SHOOT_FPS, SPRITE_NATIVE, SPRITE_DRAW);
+    bool shoot_playing = false; /* anim de tir en cours pour le joueur local */
     Texture2D tilemap = load_texture_fallback("assets/tilemap.png");
+    Texture2D wall_texture = load_texture_fallback("assets/Tilemap_color1_Wall.png");
+    Texture2D triple_wall_texture = load_texture_fallback("assets/Tilemap_color1_TripleWall.png");
+    Texture2D top_wall_texture = load_texture_fallback("assets/Tilemap_color1_top_wall.png");
+    Texture2D top_triple_wall_texture = load_texture_fallback("assets/Tilemap_color1_top_triple_wall.png");
+    bool wall_sprites_ok = IsTextureValid(wall_texture) &&
+                           IsTextureValid(triple_wall_texture) &&
+                           IsTextureValid(top_wall_texture) &&
+                           IsTextureValid(top_triple_wall_texture);
     int frame = 0;
     float frame_timer = 0.0f;
     float facing = 1.0f;
@@ -201,6 +293,12 @@ void game_run(NetworkClient *nc)
     bool enemy_seen[MAX_ENEMIES] = {false};
     for (int i = 0; i < MAX_ENEMIES; i++)
         enemy_facing[i] = 1.0f;
+
+    /* Direction des fleches : angle deduit du deplacement entre deux paquets. */
+    float spell_prev_x[MAX_PLAYERS] = {0};
+    float spell_prev_y[MAX_PLAYERS] = {0};
+    float spell_angle[MAX_PLAYERS] = {0};
+    bool spell_seen[MAX_PLAYERS] = {false};
 
     /* Musique de fond en boucle ; si le fichier est absent, on joue sans. */
     Music music = load_music_fallback(MUSIC_PATH);
@@ -311,6 +409,21 @@ void game_run(NetworkClient *nc)
 
         /* Animation : sheet "run" quand le joueur bouge, "idle" sinon */
         const AnimSheet *current = (dx != 0.0f || dy != 0.0f) ? &run : &idle;
+        /* Anim de tir : en ligne tant que le serveur dit que notre sort est
+           actif, hors ligne un cycle complet sur ESPACE / clic gauche. */
+        if (nc->peer != NULL) {
+            shoot_playing = false;
+            for (int i = 0; i < MAX_PLAYERS; i++)
+                if (nc->spells[i].active && nc->spells[i].id == nc->player_id)
+                    shoot_playing = true;
+        } else if (IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            shoot_playing = true;
+            frame = 0;
+        }
+
+        /* Animation : sheet "shoot" en tir, "run" quand le joueur bouge, "idle" sinon */
+        const AnimSheet *current = shoot_playing ? &shoot
+                                  : (dx != 0.0f || dy != 0.0f) ? &run : &idle;
         if (dx < 0.0f) facing = -1.0f;
         else if (dx > 0.0f) facing = 1.0f;
         if (current->frames > 0) {
@@ -318,6 +431,9 @@ void game_run(NetworkClient *nc)
             if (frame_timer >= 1.0f / current->fps) {
                 frame_timer -= 1.0f / current->fps;
                 frame = (frame + 1) % current->frames;
+                /* hors ligne : on s'arrete apres un cycle de l'anim de tir */
+                if (shoot_playing && nc->peer == NULL && current == &shoot && frame == 0)
+                    shoot_playing = false;
             }
         }
 
@@ -344,6 +460,27 @@ void game_run(NetworkClient *nc)
                 if (mvx < 0.0f) enemy_facing[i] = -1.0f;
                 else if (mvx > 0.0f) enemy_facing[i] = 1.0f;
                 enemy_prev_x[i] = enemy->x;
+            }
+        }
+
+        /* Direction des fleches : angle atan2(dy, dx) du deplacement observe. */
+        for (int i = 0; i < MAX_PLAYERS; i++) {
+            const SpellStatePacket *spell = &nc->spells[i];
+            if (!spell->active || spell->id == 0) {
+                spell_seen[i] = false;
+                continue;
+            }
+            if (!spell_seen[i]) {
+                spell_prev_x[i] = spell->x;
+                spell_prev_y[i] = spell->y;
+                spell_seen[i] = true;
+            } else {
+                float mvx = spell->x - spell_prev_x[i];
+                float mvy = spell->y - spell_prev_y[i];
+                if (mvx != 0.0f || mvy != 0.0f)
+                    spell_angle[i] = atan2f(mvy, mvx) * 180.0f / PI;
+                spell_prev_x[i] = spell->x;
+                spell_prev_y[i] = spell->y;
             }
         }
 
@@ -376,7 +513,8 @@ void game_run(NetworkClient *nc)
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 if (IsTextureValid(tilemap)) {
-                    int idx = map_is_solid(&map, x, y) ? WALL_TILES[(x * 7 + y * 13) % 3]
+                    int idx = (!wall_sprites_ok && map_is_solid(&map, x, y))
+                                ? WALL_TILES[(x * 7 + y * 13) % 3]
                                 : ((x + y) % 2 ? TILE_GROUND_B : TILE_GROUND_A);
                     draw_tile(tilemap, idx, x * TILE_SIZE, y * TILE_SIZE);
                 } else {
@@ -388,6 +526,9 @@ void game_run(NetworkClient *nc)
                 }
             }
         }
+        if (wall_sprites_ok)
+            draw_wall_sprites(&map, triple_wall_texture, wall_texture,
+                              top_triple_wall_texture, top_wall_texture);
         int count = 0;
         if (nc->peer != NULL) {
             for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -416,17 +557,14 @@ void game_run(NetworkClient *nc)
                 const SpellStatePacket *spell = &nc->spells[i];
                 if (!spell->active || spell->id == 0) continue;
                 Vector2 pos = {spell->x, spell->y};
-                if (IsTextureValid(spell_texture))
-                    DrawTexturePro(spell_texture,
-                                   (Rectangle){0, 0, (float)spell_texture.width, (float)spell_texture.height},
-                                   (Rectangle){pos.x - 12, pos.y - 12, 24, 24},
-                                   (Vector2){0, 0}, 0.0f, WHITE);
-                else
-                    DrawCircleV(pos, 8.0f, ORANGE); /* repli si le sprite n'est pas charge */
+                /* Rotation autour du centre de la fleche pour suivre sa direction. */
+                DrawTexturePro(spell_texture,
+                               (Rectangle){0, 0, (float)spell_texture.width, (float)spell_texture.height},
+                               (Rectangle){pos.x - 12, pos.y - 12, 24, 24},
+                               (Vector2){12, 12}, spell_angle[i], WHITE);
             }
         } else {
             draw_anim(current, frame, facing, player, PLAYER_RADIUS, WHITE);
-
         }
         EndMode2D();
                 
@@ -443,10 +581,19 @@ void game_run(NetworkClient *nc)
     }
     anim_unload(&idle);
     anim_unload(&run);
+    anim_unload(&shoot);
     for (int t = 0; t < ENEMY_SPRITE_COUNT; t++)
         anim_unload(&enemy_sprites[t].anim);
     if (IsTextureValid(tilemap))
         UnloadTexture(tilemap);
+    if (IsTextureValid(wall_texture))
+        UnloadTexture(wall_texture);
+    if (IsTextureValid(triple_wall_texture))
+        UnloadTexture(triple_wall_texture);
+    if (IsTextureValid(top_wall_texture))
+        UnloadTexture(top_wall_texture);
+    if (IsTextureValid(top_triple_wall_texture))
+        UnloadTexture(top_triple_wall_texture);
     if (IsMusicValid(music))
         UnloadMusicStream(music);
     if (IsMusicValid(footsteps))
