@@ -12,6 +12,7 @@
 int network_server_init(NetworkServer *network)
 {
     network->host = NULL;
+    memset(network->broadcast_enemy_ids, 0, sizeof(network->broadcast_enemy_ids));
 
     if (enet_initialize () != 0)
     {
@@ -167,6 +168,7 @@ void network_server_close(NetworkServer *network)
     if (network->host != NULL) {
         enet_host_destroy(network->host);
         network->host = NULL;
+    memset(network->broadcast_enemy_ids, 0, sizeof(network->broadcast_enemy_ids));
     }
 
     enet_deinitialize();
@@ -290,8 +292,17 @@ void network_broadcast_world_state(
     for (int i = 0; i < MAX_ENEMIES; i++) {
         Enemy *enemy = &world->enemies[i];
 
-        if (enemy->active)
+        uint32_t previous_id = network->broadcast_enemy_ids[i];
+        if (previous_id != 0 && (!enemy->active || enemy->id != previous_id)) {
+            Enemy removed = {0};
+            removed.id = previous_id;
+            network_broadcast_enemy_state(network, &removed);
+            network->broadcast_enemy_ids[i] = 0;
+        }
+        if (enemy->active) {
             network_broadcast_enemy_state(network, enemy);
+            network->broadcast_enemy_ids[i] = enemy->id;
+        }
     }
     for (int i = 0; i < MAX_PLAYERS; i++) {
         Spell *spell = &world->spells[i];

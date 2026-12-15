@@ -23,6 +23,8 @@ typedef struct World {
     XpOrb xp_orbs[MAX_XP_ORBS];         /* boules d'xp présentes sur la map */
     Spell spells[MAX_PLAYERS];          /* un spell actif par joueur */
     float attack_cooldown[MAX_PLAYERS]; /* temps restant avant la prochaine attaque */
+    float survival_time;
+    float enemy_spawn_timer;
     uint32_t next_entity_id; /* ids uniques pour toutes les entites (players, enemies, orbs) */
 } World;
 

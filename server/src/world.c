@@ -15,9 +15,7 @@ void world_init(World *world)
     *world = (World){0};
     world->next_entity_id = 1;
     map_init(&world->map, MAP_DEFAULT_SEED);
-    world_add_enemy(world, ENEMY_TYPE_SKELETON);
-    world_add_enemy(world, ENEMY_TYPE_BAT);
-    world_add_enemy(world, ENEMY_TYPE_MINOTAUR);
+    world->enemy_spawn_timer = ENEMY_SPAWN_INTERVAL_START;
 }
 
 Player *world_add_player(World *world)
@@ -204,10 +202,141 @@ static Player *world_find_closest_player(World *world, Vector2 position)
     return closest;
 }
 
+static void world_spawn_enemies(World *world, float dt)
+{
+    Player *players[MAX_PLAYERS];
+    int player_count = 0;
+    int enemy_count = 0;
+
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        if (world->players[i].active && !world_is_dead(world->players[i].health))
+            players[player_count++] = &world->players[i];
+    }
+    if (player_count == 0)
+        return;
+
+    for (int i = 0; i < MAX_ENEMIES; i++)
+        if (world->enemies[i].active)
+            enemy_count++;
+
+    world->survival_time += dt;
+    world->enemy_spawn_timer -= dt;
+    if (world->enemy_spawn_timer > 0.0f)
+        return;
+
+    float interval = fmaxf(ENEMY_SPAWN_INTERVAL_MIN,
+                           ENEMY_SPAWN_INTERVAL_START -
+                           world->survival_time * ENEMY_SPAWN_ACCELERATION);
+    world->enemy_spawn_timer = interval;
+    if (enemy_count >= MAX_ENEMIES)
+        return;
+
+    Player *player = players[rand() % player_count];
+    for (int attempt = 0; attempt < 24; attempt++) {
+        float angle = (float)rand() / RAND_MAX * 6.2831853f;
+        float distance = ENEMY_SPAWN_DISTANCE_MIN +
+            (float)rand() / RAND_MAX * (ENEMY_SPAWN_DISTANCE_MAX - ENEMY_SPAWN_DISTANCE_MIN);
+        Vector2 pos = { player->pos.x + cosf(angle) * distance,
+                        player->pos.y + sinf(angle) * distance };
+        if (map_collides_circle(&world->map, pos.x, pos.y, ENEMY_RADIUS))
+            continue;
+
+        bool too_close = false;
+        for (int i = 0; i < player_count; i++) {
+            float dx = pos.x - players[i]->pos.x;
+            float dy = pos.y - players[i]->pos.y;
+            if (dx * dx + dy * dy < ENEMY_SPAWN_DISTANCE_MIN * ENEMY_SPAWN_DISTANCE_MIN) {
+                too_close = true;
+                break;
+            }
+        }
+        if (too_close)
+            continue;
+
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            Enemy *other = &world->enemies[i];
+            if (!other->active)
+                continue;
+            float dx = pos.x - other->pos.x;
+            float dy = pos.y - other->pos.y;
+            if (dx * dx + dy * dy < 4.0f * ENEMY_RADIUS * ENEMY_RADIUS) {
+                too_close = true;
+                break;
+            }
+        }
+        if (too_close)
+            continue;
+
+        int roll = rand() % 100;
+        EnemyType type = ENEMY_TYPE_SKELETON;
+        if (world->survival_time >= 120.0f && roll < 20)
+            type = ENEMY_TYPE_MINOTAUR;
+        else if (world->survival_time >= 30.0f && roll < 55)
+            type = ENEMY_TYPE_BAT;
+
+        Enemy *enemy = world_add_enemy(world, type);
+        if (enemy != NULL)
+            enemy->pos = pos;
+        return;
+    }
+}
+/* Separate overlapping enemies after movement while respecting map walls. */
+static void world_resolve_enemy_collisions(World *world)
+{
+    const float diameter = 2.0f * ENEMY_RADIUS;
+
+    for (int pass = 0; pass < 8; pass++) {
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            Enemy *a = &world->enemies[i];
+            if (!a->active || world_is_dead(a->health))
+                continue;
+
+            for (int j = i + 1; j < MAX_ENEMIES; j++) {
+                Enemy *b = &world->enemies[j];
+                if (!b->active || world_is_dead(b->health))
+                    continue;
+
+                float dx = b->pos.x - a->pos.x;
+                float dy = b->pos.y - a->pos.y;
+                float distance_squared = dx * dx + dy * dy;
+                if (!isfinite(distance_squared) || distance_squared >= diameter * diameter)
+                    continue;
+                float distance = sqrtf(distance_squared);
+
+                /* Give coincident enemies a stable direction. */
+                float nx = distance > 0.0001f ? dx / distance : 1.0f;
+                float ny = distance > 0.0001f ? dy / distance : 0.0f;
+                float overlap = diameter - distance;
+                Vector2 old_a = a->pos;
+                Vector2 old_b = b->pos;
+
+                map_move_circle(&world->map, &a->pos.x, &a->pos.y,
+                                -nx * overlap * 0.5f, -ny * overlap * 0.5f,
+                                ENEMY_RADIUS);
+                map_move_circle(&world->map, &b->pos.x, &b->pos.y,
+                                nx * overlap * 0.5f, ny * overlap * 0.5f,
+                                ENEMY_RADIUS);
+
+                /* If a wall blocked one side, give the remaining space to the other. */
+                float moved_a = (old_a.x - a->pos.x) * nx + (old_a.y - a->pos.y) * ny;
+                float moved_b = (b->pos.x - old_b.x) * nx + (b->pos.y - old_b.y) * ny;
+                float remaining = fmaxf(0.0f, overlap - moved_a - moved_b);
+                map_move_circle(&world->map, &a->pos.x, &a->pos.y,
+                                -nx * remaining, -ny * remaining, ENEMY_RADIUS);
+                moved_a = (old_a.x - a->pos.x) * nx + (old_a.y - a->pos.y) * ny;
+                remaining = fmaxf(0.0f, overlap - moved_a - moved_b);
+                map_move_circle(&world->map, &b->pos.x, &b->pos.y,
+                                nx * remaining, ny * remaining, ENEMY_RADIUS);
+            }
+        }
+    }
+}
 void world_update(World *world, float dt)
 {
     if (!isfinite(dt) || dt <= 0.0f)
         return;
+    world_despawn_dead(world);
+    world_spawn_enemies(world, dt);
     for (int i = 0; i < MAX_PLAYERS; i++) {
         Player *player = &world->players[i];
         if (!player->active)
@@ -272,6 +401,8 @@ void world_update(World *world, float dt)
                         dy / distance * enemy->speed * dt,
                         ENEMY_RADIUS);
     }
+
+    world_resolve_enemy_collisions(world);
 
     // Despawn centralisé : toute entité à 0 pv est retirée de la map.
     world_despawn_dead(world);

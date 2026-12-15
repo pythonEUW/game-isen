@@ -7,6 +7,7 @@
 
 typedef struct {
     ENetHost *host;
+    uint32_t broadcast_enemy_ids[MAX_ENEMIES];
 } NetworkServer;
 
 int network_server_init(NetworkServer *network);
