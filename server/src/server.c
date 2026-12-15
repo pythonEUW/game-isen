@@ -46,6 +46,17 @@ int server_run(void)
                 world_update(&world, tick);
                 accumulator -= tick;
             }
+            // Level up : l'xp se gagne en ramassant les boules (world_update).
+            for (int i = 0; i < MAX_PLAYERS; i++) {
+                Player *p = &world.players[i];
+                if (p->id == 0)
+                    continue;
+                while ((long long)p->xp >= xp_needed_for_level((int)p->level + 1)) {
+                    p->level++;
+                    printf("Joueur %u passe niveau %u\n", p->id, p->level);
+                    network_send_level_up(&network, p);
+                }
+            }
             network_broadcast_world_state(&network, &world);
             enet_host_flush(network.host);
         }

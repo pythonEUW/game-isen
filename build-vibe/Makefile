@@ -187,6 +187,30 @@ client/src/game.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/client.dir/build.make CMakeFiles/client.dir/client/src/game.c.s
 .PHONY : client/src/game.c.s
 
+client/src/levelup.o: client/src/levelup.c.o
+.PHONY : client/src/levelup.o
+
+# target to build an object file
+client/src/levelup.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/client.dir/build.make CMakeFiles/client.dir/client/src/levelup.c.o
+.PHONY : client/src/levelup.c.o
+
+client/src/levelup.i: client/src/levelup.c.i
+.PHONY : client/src/levelup.i
+
+# target to preprocess a source file
+client/src/levelup.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/client.dir/build.make CMakeFiles/client.dir/client/src/levelup.c.i
+.PHONY : client/src/levelup.c.i
+
+client/src/levelup.s: client/src/levelup.c.s
+.PHONY : client/src/levelup.s
+
+# target to generate assembly for a file
+client/src/levelup.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/client.dir/build.make CMakeFiles/client.dir/client/src/levelup.c.s
+.PHONY : client/src/levelup.c.s
+
 client/src/main.o: client/src/main.c.o
 .PHONY : client/src/main.o
 
@@ -489,6 +513,9 @@ help:
 	@echo "... client/src/game.o"
 	@echo "... client/src/game.i"
 	@echo "... client/src/game.s"
+	@echo "... client/src/levelup.o"
+	@echo "... client/src/levelup.i"
+	@echo "... client/src/levelup.s"
 	@echo "... client/src/main.o"
 	@echo "... client/src/main.i"
 	@echo "... client/src/main.s"

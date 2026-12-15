@@ -22,6 +22,7 @@ int network_client_connect(NetworkClient *nc, const char *address, uint16_t port
     memset(nc->enemies, 0, sizeof(nc->enemies));
     reset_levelup(nc);
     memset(nc->spells, 0, sizeof(nc->spells));
+    memset(nc->xp_orbs, 0, sizeof(nc->xp_orbs));
     nc->host = enet_host_create(NULL, 1, ENET_CHANNEL_COUNT, 0, 0);
     if (nc->host == NULL)
     {
@@ -149,6 +150,19 @@ int network_client_poll(NetworkClient *nc)
                             if (!nc->spells[i].active) { slot = i; break; }
                     if (slot >= 0) nc->spells[slot] = state;
                 }
+            } else if (event.packet->dataLength == sizeof(XpOrbStatePacket) &&
+                       event.packet->data[0] == PACKET_XP_ORB) {
+                XpOrbStatePacket orb;
+                memcpy(&orb, event.packet->data, sizeof(orb));
+                if (isfinite(orb.x) && isfinite(orb.y)) {
+                    int slot = -1;
+                    for (int i = 0; i < MAX_XP_ORBS; i++)
+                        if (nc->xp_orbs[i].id == orb.id) { slot = i; break; }
+                    if (slot < 0 && orb.active)
+                        for (int i = 0; i < MAX_XP_ORBS; i++)
+                            if (!nc->xp_orbs[i].active) { slot = i; break; }
+                    if (slot >= 0) nc->xp_orbs[slot] = orb;
+                }
             }
             enet_packet_destroy(event.packet);
             received = 1;
@@ -161,6 +175,7 @@ int network_client_poll(NetworkClient *nc)
             memset(nc->enemies, 0, sizeof(nc->enemies));
             reset_levelup(nc);
             memset(nc->spells, 0, sizeof(nc->spells));
+            memset(nc->xp_orbs, 0, sizeof(nc->xp_orbs));
             return -1;
         default:
             break;

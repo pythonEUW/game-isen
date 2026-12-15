@@ -3,6 +3,7 @@
 
 CMakeFiles/client.dir/client/src/game.c.o: /home/python/Projets/game-isen/client/src/game.c \
   /home/python/Projets/game-isen/client/include/game.h \
+  /home/python/Projets/game-isen/client/include/levelup.h \
   /home/python/Projets/game-isen/client/include/network_client.h \
   /home/python/Projets/game-isen/shared/game/map.h \
   /home/python/Projets/game-isen/shared/include/enemy.h \
@@ -103,6 +104,104 @@ CMakeFiles/client.dir/client/src/game.c.o: /home/python/Projets/game-isen/client
   /usr/include/stdint.h \
   /usr/include/stdio.h \
   /usr/include/stdlib.h \
+  /usr/include/sys/cdefs.h \
+  /usr/include/sys/select.h \
+  /usr/include/sys/socket.h \
+  /usr/include/sys/time.h \
+  /usr/include/sys/types.h \
+  /usr/include/unistd.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/16/include/stdarg.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/16/include/stdbool.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/16/include/stddef.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/16/include/stdint.h
+
+CMakeFiles/client.dir/client/src/levelup.c.o: /home/python/Projets/game-isen/client/src/levelup.c \
+  /home/python/Projets/game-isen/client/include/levelup.h \
+  /home/python/Projets/game-isen/client/include/network_client.h \
+  /home/python/Projets/game-isen/shared/include/enemy.h \
+  /home/python/Projets/game-isen/shared/include/game_config.h \
+  /home/python/Projets/game-isen/shared/include/player.h \
+  /home/python/Projets/game-isen/shared/include/protocol.h \
+  /usr/include/alloca.h \
+  /usr/include/arpa/inet.h \
+  /usr/include/asm-generic/bitsperlong.h \
+  /usr/include/asm-generic/posix_types.h \
+  /usr/include/asm-generic/socket.h \
+  /usr/include/asm-generic/sockios.h \
+  /usr/include/asm/bitsperlong.h \
+  /usr/include/asm/posix_types.h \
+  /usr/include/asm/posix_types_64.h \
+  /usr/include/asm/socket.h \
+  /usr/include/asm/sockios.h \
+  /usr/include/bits/atomic_wide_counter.h \
+  /usr/include/bits/byteswap.h \
+  /usr/include/bits/confname.h \
+  /usr/include/bits/endian.h \
+  /usr/include/bits/endianness.h \
+  /usr/include/bits/environments.h \
+  /usr/include/bits/floatn-common.h \
+  /usr/include/bits/floatn.h \
+  /usr/include/bits/getopt_core.h \
+  /usr/include/bits/getopt_posix.h \
+  /usr/include/bits/in.h \
+  /usr/include/bits/libc-header-start.h \
+  /usr/include/bits/long-double.h \
+  /usr/include/bits/posix_opt.h \
+  /usr/include/bits/pthreadtypes-arch.h \
+  /usr/include/bits/pthreadtypes.h \
+  /usr/include/bits/select.h \
+  /usr/include/bits/sockaddr.h \
+  /usr/include/bits/socket.h \
+  /usr/include/bits/socket_type.h \
+  /usr/include/bits/stdint-intn.h \
+  /usr/include/bits/stdint-least.h \
+  /usr/include/bits/stdint-uintn.h \
+  /usr/include/bits/stdlib-float.h \
+  /usr/include/bits/struct_mutex.h \
+  /usr/include/bits/struct_rwlock.h \
+  /usr/include/bits/thread-shared-types.h \
+  /usr/include/bits/time64.h \
+  /usr/include/bits/timesize.h \
+  /usr/include/bits/types.h \
+  /usr/include/bits/types/__locale_t.h \
+  /usr/include/bits/types/__sigset_t.h \
+  /usr/include/bits/types/clock_t.h \
+  /usr/include/bits/types/clockid_t.h \
+  /usr/include/bits/types/locale_t.h \
+  /usr/include/bits/types/sigset_t.h \
+  /usr/include/bits/types/struct_iovec.h \
+  /usr/include/bits/types/struct_osockaddr.h \
+  /usr/include/bits/types/struct_timespec.h \
+  /usr/include/bits/types/struct_timeval.h \
+  /usr/include/bits/types/time_t.h \
+  /usr/include/bits/types/timer_t.h \
+  /usr/include/bits/typesizes.h \
+  /usr/include/bits/uintn-identity.h \
+  /usr/include/bits/unistd_ext.h \
+  /usr/include/bits/waitflags.h \
+  /usr/include/bits/waitstatus.h \
+  /usr/include/bits/wchar.h \
+  /usr/include/bits/wordsize.h \
+  /usr/include/endian.h \
+  /usr/include/enet/callbacks.h \
+  /usr/include/enet/enet.h \
+  /usr/include/enet/list.h \
+  /usr/include/enet/protocol.h \
+  /usr/include/enet/types.h \
+  /usr/include/enet/unix.h \
+  /usr/include/features-time64.h \
+  /usr/include/features.h \
+  /usr/include/gnu/stubs-64.h \
+  /usr/include/gnu/stubs.h \
+  /usr/include/linux/posix_types.h \
+  /usr/include/linux/stddef.h \
+  /usr/include/netinet/in.h \
+  /usr/include/raylib.h \
+  /usr/include/stdc-predef.h \
+  /usr/include/stdint.h \
+  /usr/include/stdlib.h \
+  /usr/include/string.h \
+  /usr/include/strings.h \
   /usr/include/sys/cdefs.h \
   /usr/include/sys/select.h \
   /usr/include/sys/socket.h \
@@ -456,6 +555,7 @@ client: /usr/lib/Scrt1.o \
   /usr/lib32/libXdmcp.so.6 \
   /usr/lib32/libxcb.so.1 \
   CMakeFiles/client.dir/client/src/game.c.o \
+  CMakeFiles/client.dir/client/src/levelup.c.o \
   CMakeFiles/client.dir/client/src/main.c.o \
   CMakeFiles/client.dir/client/src/menu.c.o \
   CMakeFiles/client.dir/client/src/network_client.c.o \
@@ -492,6 +592,10 @@ CMakeFiles/client.dir/client/src/main.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/16/libatomic.so:
 
+/usr/lib/gcc/x86_64-pc-linux-gnu/16/crtbeginS.o:
+
+/usr/lib/libm.so:
+
 /usr/include/bits/types.h:
 
 /usr/include/bits/getopt_core.h:
@@ -501,6 +605,8 @@ CMakeFiles/client.dir/client/src/main.c.o:
 /usr/lib/libraylib.so.6.2.0:
 
 /usr/include/bits/types/time_t.h:
+
+CMakeFiles/client.dir/client/src/levelup.c.o:
 
 /usr/include/bits/types/struct_timeval.h:
 
@@ -538,12 +644,6 @@ CMakeFiles/client.dir/client/src/main.c.o:
 
 /usr/include/bits/long-double.h:
 
-/usr/include/asm/posix_types_64.h:
-
-/usr/include/asm/posix_types.h:
-
-/usr/include/bits/types/clockid_t.h:
-
 /usr/include/bits/mathcalls-macros.h:
 
 /usr/include/bits/stdint-least.h:
@@ -553,8 +653,6 @@ CMakeFiles/client.dir/client/src/main.c.o:
 /usr/include/bits/endian.h:
 
 /home/python/Projets/game-isen/shared/include/game_config.h:
-
-/usr/include/enet/callbacks.h:
 
 /usr/include/bits/types/__FILE.h:
 
@@ -574,31 +672,23 @@ CMakeFiles/client.dir/client/src/main.c.o:
 
 /usr/include/bits/types/__sigset_t.h:
 
-/usr/include/bits/atomic_wide_counter.h:
-
-/usr/include/bits/posix_opt.h:
-
 /usr/include/sys/time.h:
-
-/usr/include/asm-generic/socket.h:
-
-/usr/include/features-time64.h:
-
-/home/python/Projets/game-isen/shared/include/enemy.h:
 
 /usr/include/bits/stdlib-float.h:
 
 /usr/include/bits/time64.h:
 
+/home/python/Projets/game-isen/shared/include/enemy.h:
+
 /usr/include/bits/mathcalls-helper-functions.h:
 
 /usr/include/string.h:
 
+/usr/include/bits/byteswap.h:
+
 /usr/include/bits/math-vector.h:
 
-/usr/include/stdint.h:
-
-/usr/include/bits/byteswap.h:
+/home/python/Projets/game-isen/client/include/levelup.h:
 
 /usr/include/bits/thread-shared-types.h:
 
@@ -628,9 +718,21 @@ CMakeFiles/client.dir/client/src/network_client.c.o:
 
 /usr/include/enet/list.h:
 
-/usr/include/bits/types/FILE.h:
+/usr/include/asm-generic/socket.h:
 
-/usr/include/bits/flt-eval-method.h:
+/usr/include/features-time64.h:
+
+/usr/include/stdint.h:
+
+/usr/include/asm/posix_types.h:
+
+/usr/include/asm/posix_types_64.h:
+
+/usr/include/bits/posix_opt.h:
+
+/usr/include/bits/atomic_wide_counter.h:
+
+/usr/include/bits/types/clockid_t.h:
 
 /usr/include/bits/libm-simd-decl-stubs.h:
 
@@ -641,6 +743,12 @@ CMakeFiles/client.dir/client/src/network_client.c.o:
 /usr/include/sys/select.h:
 
 /usr/include/bits/floatn-common.h:
+
+/usr/include/bits/flt-eval-method.h:
+
+/usr/include/bits/types/FILE.h:
+
+/usr/include/enet/callbacks.h:
 
 /usr/lib/libX11.so.6:
 
@@ -664,9 +772,9 @@ CMakeFiles/client.dir/client/src/network_client.c.o:
 
 /usr/include/bits/types/clock_t.h:
 
-/home/python/Projets/game-isen/shared/game/map.h:
-
 /home/python/Projets/game-isen/client/src/network_client.c:
+
+/home/python/Projets/game-isen/shared/game/map.h:
 
 /usr/include/asm-generic/sockios.h:
 
@@ -746,7 +854,7 @@ libshared.a:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/16/include/stdint.h:
 
-/home/python/Projets/game-isen/client/src/menu.c:
+/home/python/Projets/game-isen/client/src/levelup.c:
 
 /usr/include/bits/types/__locale_t.h:
 
@@ -756,6 +864,8 @@ libshared.a:
 
 /usr/include/strings.h:
 
+/home/python/Projets/game-isen/client/src/menu.c:
+
 /usr/include/asm/socket.h:
 
 /usr/lib/crtn.o:
@@ -763,7 +873,3 @@ libshared.a:
 /usr/include/bits/confname.h:
 
 /usr/lib/libgcc_s.so.1:
-
-/usr/lib/libm.so:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/16/crtbeginS.o:

@@ -9,6 +9,7 @@ set(CMAKE_DEPENDS_LANGUAGES
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/python/Projets/game-isen/client/src/game.c" "CMakeFiles/client.dir/client/src/game.c.o" "gcc" "CMakeFiles/client.dir/client/src/game.c.o.d"
+  "/home/python/Projets/game-isen/client/src/levelup.c" "CMakeFiles/client.dir/client/src/levelup.c.o" "gcc" "CMakeFiles/client.dir/client/src/levelup.c.o.d"
   "/home/python/Projets/game-isen/client/src/main.c" "CMakeFiles/client.dir/client/src/main.c.o" "gcc" "CMakeFiles/client.dir/client/src/main.c.o.d"
   "/home/python/Projets/game-isen/client/src/menu.c" "CMakeFiles/client.dir/client/src/menu.c.o" "gcc" "CMakeFiles/client.dir/client/src/menu.c.o.d"
   "/home/python/Projets/game-isen/client/src/network_client.c" "CMakeFiles/client.dir/client/src/network_client.c.o" "gcc" "CMakeFiles/client.dir/client/src/network_client.c.o.d"

@@ -2,6 +2,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/client.dir/link.d"
   "CMakeFiles/client.dir/client/src/game.c.o"
   "CMakeFiles/client.dir/client/src/game.c.o.d"
+  "CMakeFiles/client.dir/client/src/levelup.c.o"
+  "CMakeFiles/client.dir/client/src/levelup.c.o.d"
   "CMakeFiles/client.dir/client/src/main.c.o"
   "CMakeFiles/client.dir/client/src/main.c.o.d"
   "CMakeFiles/client.dir/client/src/menu.c.o"

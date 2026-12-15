@@ -13,27 +13,33 @@
 },
 {
   "directory": "/home/python/Projets/game-isen/build-vibe",
-  "command": "/usr/bin/cc -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/main.c.o -c /home/python/Projets/game-isen/client/src/main.c",
+  "command": "/usr/bin/cc -DASSETS_DIR=\\\"/home/python/Projets/game-isen/assets\\\" -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/main.c.o -c /home/python/Projets/game-isen/client/src/main.c",
   "file": "/home/python/Projets/game-isen/client/src/main.c",
   "output": "CMakeFiles/client.dir/client/src/main.c.o"
 },
 {
   "directory": "/home/python/Projets/game-isen/build-vibe",
-  "command": "/usr/bin/cc -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/menu.c.o -c /home/python/Projets/game-isen/client/src/menu.c",
+  "command": "/usr/bin/cc -DASSETS_DIR=\\\"/home/python/Projets/game-isen/assets\\\" -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/menu.c.o -c /home/python/Projets/game-isen/client/src/menu.c",
   "file": "/home/python/Projets/game-isen/client/src/menu.c",
   "output": "CMakeFiles/client.dir/client/src/menu.c.o"
 },
 {
   "directory": "/home/python/Projets/game-isen/build-vibe",
-  "command": "/usr/bin/cc -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/game.c.o -c /home/python/Projets/game-isen/client/src/game.c",
+  "command": "/usr/bin/cc -DASSETS_DIR=\\\"/home/python/Projets/game-isen/assets\\\" -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/game.c.o -c /home/python/Projets/game-isen/client/src/game.c",
   "file": "/home/python/Projets/game-isen/client/src/game.c",
   "output": "CMakeFiles/client.dir/client/src/game.c.o"
 },
 {
   "directory": "/home/python/Projets/game-isen/build-vibe",
-  "command": "/usr/bin/cc -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/network_client.c.o -c /home/python/Projets/game-isen/client/src/network_client.c",
+  "command": "/usr/bin/cc -DASSETS_DIR=\\\"/home/python/Projets/game-isen/assets\\\" -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/network_client.c.o -c /home/python/Projets/game-isen/client/src/network_client.c",
   "file": "/home/python/Projets/game-isen/client/src/network_client.c",
   "output": "CMakeFiles/client.dir/client/src/network_client.c.o"
+},
+{
+  "directory": "/home/python/Projets/game-isen/build-vibe",
+  "command": "/usr/bin/cc -DASSETS_DIR=\\\"/home/python/Projets/game-isen/assets\\\" -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I/home/python/Projets/game-isen/client/include -I/home/python/Projets/game-isen/shared/include -I/home/python/Projets/game-isen/shared/game -std=gnu11 -o CMakeFiles/client.dir/client/src/levelup.c.o -c /home/python/Projets/game-isen/client/src/levelup.c",
+  "file": "/home/python/Projets/game-isen/client/src/levelup.c",
+  "output": "CMakeFiles/client.dir/client/src/levelup.c.o"
 },
 {
   "directory": "/home/python/Projets/game-isen/build-vibe",

@@ -128,12 +128,27 @@ CMakeFiles/client.dir/client/src/network_client.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/client.dir/client/src/network_client.c.s"
 	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/python/Projets/game-isen/client/src/network_client.c -o CMakeFiles/client.dir/client/src/network_client.c.s
 
+CMakeFiles/client.dir/client/src/levelup.c.o: CMakeFiles/client.dir/flags.make
+CMakeFiles/client.dir/client/src/levelup.c.o: /home/python/Projets/game-isen/client/src/levelup.c
+CMakeFiles/client.dir/client/src/levelup.c.o: CMakeFiles/client.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/python/Projets/game-isen/build-vibe/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building C object CMakeFiles/client.dir/client/src/levelup.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/client.dir/client/src/levelup.c.o -MF CMakeFiles/client.dir/client/src/levelup.c.o.d -o CMakeFiles/client.dir/client/src/levelup.c.o -c /home/python/Projets/game-isen/client/src/levelup.c
+
+CMakeFiles/client.dir/client/src/levelup.c.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/client.dir/client/src/levelup.c.i"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/python/Projets/game-isen/client/src/levelup.c > CMakeFiles/client.dir/client/src/levelup.c.i
+
+CMakeFiles/client.dir/client/src/levelup.c.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/client.dir/client/src/levelup.c.s"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/python/Projets/game-isen/client/src/levelup.c -o CMakeFiles/client.dir/client/src/levelup.c.s
+
 # Object files for target client
 client_OBJECTS = \
 "CMakeFiles/client.dir/client/src/main.c.o" \
 "CMakeFiles/client.dir/client/src/menu.c.o" \
 "CMakeFiles/client.dir/client/src/game.c.o" \
-"CMakeFiles/client.dir/client/src/network_client.c.o"
+"CMakeFiles/client.dir/client/src/network_client.c.o" \
+"CMakeFiles/client.dir/client/src/levelup.c.o"
 
 # External object files for target client
 client_EXTERNAL_OBJECTS =
@@ -142,13 +157,14 @@ client: CMakeFiles/client.dir/client/src/main.c.o
 client: CMakeFiles/client.dir/client/src/menu.c.o
 client: CMakeFiles/client.dir/client/src/game.c.o
 client: CMakeFiles/client.dir/client/src/network_client.c.o
+client: CMakeFiles/client.dir/client/src/levelup.c.o
 client: CMakeFiles/client.dir/build.make
 client: CMakeFiles/client.dir/compiler_depend.ts
 client: libshared.a
 client: /usr/lib/libraylib.so.6.2.0
 client: /usr/lib/libenet.so
 client: CMakeFiles/client.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/python/Projets/game-isen/build-vibe/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Linking C executable client"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/python/Projets/game-isen/build-vibe/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Linking C executable client"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/client.dir/link.txt --verbose=$(VERBOSE)
 	/usr/bin/cmake -E copy_directory /home/python/Projets/game-isen/client/assets /home/python/Projets/game-isen/build-vibe/assets
 

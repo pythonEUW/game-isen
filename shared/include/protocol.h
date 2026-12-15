@@ -19,7 +19,8 @@ typedef enum {
     PACKET_LEVEL_UP = 5,
     PACKET_SPELL_CHOICE = 6,
     PACKET_ENEMY_STATE = 7,
-    PACKET_SPELL_STATE = 8
+    PACKET_SPELL_STATE = 8,
+    PACKET_XP_ORB = 9
 } PacketType;
 
 typedef struct {
@@ -88,5 +89,19 @@ typedef struct {
     uint32_t level;
     uint8_t active;
 } SpellStatePacket;
+
+typedef struct {
+    uint8_t type;
+    uint32_t id; /* 0 = case vide côté serveur */
+    float x;
+    float y;
+    uint32_t xp; /* xp rapportee au ramassage */
+    uint8_t active;
+} XpOrbStatePacket;
+
+/* Ajoute un sort à l'inventaire : level + 1 s'il est déjà présent, sinon
+   nouveau slot en fin de tableau (level 0 = obtenu à l'instant).
+   Retourne l'index du slot, -1 si l'inventaire est plein. */
+int inventory_packet_add(InventoryPacket *inv, uint32_t spell_id);
 
 #endif

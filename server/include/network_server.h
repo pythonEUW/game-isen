@@ -28,6 +28,11 @@ void network_broadcast_spell_state(
     uint8_t active
 );
 
+void network_broadcast_xp_orb_state(
+    NetworkServer *network,
+    const XpOrb *orb
+);
+
 void network_broadcast_world_state(
     NetworkServer *network,
     World *world
@@ -35,6 +40,12 @@ void network_broadcast_world_state(
 void network_send_level_up(
     NetworkServer *network,
     Player *player
+);
+
+/* Envoie l'inventaire du joueur (PACKET_INVENTORY) au peer concerné. */
+void network_send_inventory(
+    NetworkServer *network,
+    const InventoryPacket *inventory
 );
 
 #endif

@@ -35,6 +35,9 @@ typedef struct
 
     /* Etats des sorts actifs recus (PACKET_SPELL_STATE). */
     SpellStatePacket spells[MAX_PLAYERS];
+
+    /* Boules d'xp presentes sur la map (PACKET_XP_ORB). */
+    XpOrbStatePacket xp_orbs[MAX_XP_ORBS];
     ENetHost *host;
     ENetPeer *peer; /* NULL si pas connecte */
 } NetworkClient;

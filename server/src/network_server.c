@@ -71,6 +71,11 @@ int network_server_poll(NetworkServer *network, World *world)
             if (greeting != NULL && enet_peer_send(event.peer, 1, greeting) < 0)
                 enet_packet_destroy(greeting);
 
+            // Inventaire initial : le client affiche les bons niveaux de cartes.
+            InventoryPacket *inv = world_player_inventory(world, player->id);
+            if (inv != NULL)
+                network_send_inventory(network, inv);
+
             printf(
                 "Player [%u] | X: %.2f | Y: %.2f | Speed: %.2f | HP: %d | LEVEL: %d | Active: %d\n",
                 player->id,
@@ -102,17 +107,24 @@ int network_server_poll(NetworkServer *network, World *world)
                         player->input_x = input->input_x;
                         player->input_y = input->input_y;
 
-                        // Gain d'XP uniquement si le joueur se deplace.
-                        if (player->input_x != 0 || player->input_y != 0) {
-                            player->xp++;
-                            while ((long long)player->xp >=
-                                   xp_needed_for_level((int)player->level + 1)) {
-                                player->level++;
-                                printf("Joueur %u passe niveau %u\n",
-                                       player->id, player->level);
-                                // Paquet envoye uniquement a ce joueur (pas de broadcast).
-                                network_send_level_up(network, player);
-                            }
+                        /* L'xp ne vient plus du deplacement : elle se gagne en
+                           ramassant les boules d'xp (world_update + server_run). */
+                    }
+                }
+            } else if (event.packet->dataLength == sizeof(SpellChoicePacket)) {
+                // Reponse du client apres un level up : on met a jour son inventaire.
+                SpellChoicePacket *choice = (SpellChoicePacket *)event.packet->data;
+                if (choice->type == PACKET_SPELL_CHOICE) {
+                    uint32_t id = (uint32_t)(uintptr_t)event.peer->data;
+                    if (choice->player_id == id && choice->spells[0] != 0) {
+                        InventoryPacket *inv = world_player_inventory(world, id);
+                        if (inv != NULL) {
+                            int slot = inventory_packet_add(inv, choice->spells[0]);
+                            if (slot >= 0)
+                                printf("Joueur %u choisit le sort %u (niveau %u)\n",
+                                       id, choice->spells[0], inv->slots[slot].level + 1);
+                            // Renvoyer l'inventaire pour que le client mette a jour ses cartes.
+                            network_send_inventory(network, inv);
                         }
                     }
                 }
@@ -128,8 +140,12 @@ int network_server_poll(NetworkServer *network, World *world)
             Player *player = world_find_player(world, id);
 
             if (player != NULL) {
-                world_remove_player(world, id);
+                // On signale d'abord le depart aux clients (active = false
+                // dans le paquet, avec un id valide — ils ignorent id == 0),
+                // puis on remet le slot à 0 dans le monde : case disponible.
+                player->active = false;
                 network_broadcast_player_state(network, player);
+                world_remove(world, id);
             }
             event.peer->data = NULL;
             break;
@@ -236,6 +252,30 @@ void network_broadcast_spell_state(
         enet_host_broadcast(network->host, 1, packet);
 }
 
+void network_broadcast_xp_orb_state(
+    NetworkServer *network,
+    const XpOrb *orb
+)
+{
+    XpOrbStatePacket state = {
+        .type = PACKET_XP_ORB,
+        .id = orb->id,
+        .x = orb->pos.x,
+        .y = orb->pos.y,
+        .xp = orb->xp,
+        .active = orb->id != 0
+    };
+
+    ENetPacket *packet = enet_packet_create(
+        &state,
+        sizeof(state),
+        ENET_PACKET_FLAG_RELIABLE
+    );
+
+    if (packet != NULL)
+        enet_host_broadcast(network->host, 1, packet);
+}
+
 void network_broadcast_world_state(
     NetworkServer *network,
     World *world
@@ -259,6 +299,20 @@ void network_broadcast_world_state(
 
         network_broadcast_spell_state(network, spell, active);
     }
+    for (int i = 0; i < MAX_XP_ORBS; i++)
+        network_broadcast_xp_orb_state(network, &world->xp_orbs[i]);
+}
+
+// Retrouve le peer ENet du joueur via peer->data (stocké à la connexion).
+static ENetPeer *find_peer_by_player_id(NetworkServer *network, uint32_t player_id)
+{
+    for (size_t i = 0; i < network->host->peerCount; i++) {
+        ENetPeer *p = &network->host->peers[i];
+        if (p->state == ENET_PEER_STATE_CONNECTED &&
+            (uint32_t)(uintptr_t)p->data == player_id)
+            return p;
+    }
+    return NULL;
 }
 
 void network_send_level_up(
@@ -266,17 +320,7 @@ void network_send_level_up(
     Player *player
 )
 {
-    // Retrouver le peer ENet du joueur via peer->data (stocké à la connexion).
-    ENetPeer *peer = NULL;
-    for (size_t i = 0; i < network->host->peerCount; i++) {
-        ENetPeer *p = &network->host->peers[i];
-        if (p->state == ENET_PEER_STATE_CONNECTED &&
-            (uint32_t)(uintptr_t)p->data == player->id) {
-            peer = p;
-            break;
-        }
-    }
-
+    ENetPeer *peer = find_peer_by_player_id(network, player->id);
     if (peer == NULL)
         return;
 
@@ -313,4 +357,23 @@ void network_send_level_up(
 
     if (choice_packet != NULL && enet_peer_send(peer, 1, choice_packet) < 0)
         enet_packet_destroy(choice_packet);
+}
+
+void network_send_inventory(
+    NetworkServer *network,
+    const InventoryPacket *inventory
+)
+{
+    ENetPeer *peer = find_peer_by_player_id(network, inventory->player_id);
+    if (peer == NULL)
+        return;
+
+    ENetPacket *packet = enet_packet_create(
+        inventory,
+        sizeof(*inventory),
+        ENET_PACKET_FLAG_RELIABLE
+    );
+
+    if (packet != NULL && enet_peer_send(peer, 1, packet) < 0)
+        enet_packet_destroy(packet);
 }

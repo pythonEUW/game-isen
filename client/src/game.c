@@ -253,6 +253,14 @@ void game_run(NetworkClient *nc)
                 else
                     DrawCircleV(pos, 8.0f, ORANGE); /* repli si le sprite n'est pas charge */
             }
+            for (int i = 0; i < MAX_XP_ORBS; i++) {
+                const XpOrbStatePacket *orb = &nc->xp_orbs[i];
+                if (!orb->active || orb->id == 0) continue;
+                Vector2 pos = {orb->x, orb->y};
+                DrawCircleV(pos, XP_ORB_RADIUS, SKYBLUE);
+                DrawCircleLines((int)pos.x, (int)pos.y, XP_ORB_RADIUS, BLUE);
+                DrawText(TextFormat("+%u", orb->xp), (int)pos.x - 6, (int)pos.y - 22, 10, WHITE);
+            }
         } else {
             draw_anim(current, frame, facing, player, WHITE);
             
