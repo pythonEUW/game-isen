@@ -1,4 +1,5 @@
 #include "player.h"
+#include "game_config.h"
 #include <raylib.h>
 #include <raymath.h>
 
@@ -53,8 +54,9 @@ long long xp_to_next_level(Player *player) {
 
 void spell_selection(uint32_t *out, size_t max, size_t *count) {
     size_t n = 0;
-    out[n++] = 1;
-    out[n++] = 2;
-    out[n++] = 3;
+    if (max > n) out[n++] = SPELL_ATTACK_SPEED;  /* 1 = Rafale (attack speed) */
+    if (max > n) out[n++] = SPELL_MOVE_SPEED;    /* 2 = Bottes legeres (vitesse) */
+    if (max > n) out[n++] = SPELL_MULTI_ARROW;   /* 3 = Tir multiple (1/2/cone) */
+    if (max > n) out[n++] = SPELL_DAMAGE_UP;     /* 4 = Puissance (degats) */
     *count = n;
 }

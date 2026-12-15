@@ -8,7 +8,8 @@
 typedef enum {
     ENEMY_TYPE_SKELETON = 0,
     ENEMY_TYPE_BAT = 1,
-    ENEMY_TYPE_MINOTAUR = 2
+    ENEMY_TYPE_MINOTAUR = 2,
+    ENEMY_TYPE_TROLL = 3
 } EnemyType;
 
 typedef struct {

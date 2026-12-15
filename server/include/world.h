@@ -21,10 +21,13 @@ typedef struct World {
     InventoryPacket inventories[MAX_PLAYERS]; /* envoyé au client via PACKET_INVENTORY */
     Enemy enemies[MAX_ENEMIES];
     XpOrb xp_orbs[MAX_XP_ORBS];         /* boules d'xp présentes sur la map */
-    Spell spells[MAX_PLAYERS];          /* un spell actif par joueur */
-    float attack_cooldown[MAX_PLAYERS]; /* temps restant avant la prochaine attaque */
+    Spell spells[MAX_PLAYERS][MAX_ARROWS_PER_PLAYER]; /* fleches actives par joueur */
+    float attack_cooldown[MAX_PLAYERS]; /* temps restant avant la prochaine attaque du joueur */
+    float enemy_attack_cooldown[MAX_ENEMIES]; /* cooldown d'attaque de chaque ennemi */
     float survival_time;
     float enemy_spawn_timer;
+    int wave_number;          /* numero de la vague en cours (0 = aucune) */
+    float wave_timer;         /* temps restant avant la prochaine vague */
     uint32_t next_entity_id; /* ids uniques pour toutes les entites (players, enemies, orbs) */
 } World;
 

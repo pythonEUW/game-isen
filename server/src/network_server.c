@@ -305,10 +305,30 @@ void network_broadcast_world_state(
         }
     }
     for (int i = 0; i < MAX_PLAYERS; i++) {
-        Spell *spell = &world->spells[i];
-        uint8_t active = world->players[i].active && !world_is_dead(spell->health);
+        for (int a = 0; a < MAX_ARROWS_PER_PLAYER; a++) {
+            Spell *spell = &world->spells[i][a];
+            uint8_t active = world->players[i].active && !world_is_dead(spell->health);
 
-        network_broadcast_spell_state(network, spell, active);
+            SpellStatePacket state = {
+                .type = PACKET_SPELL_STATE,
+                .id = spell->id,
+                .arrow_index = (uint8_t)a,
+                .x = spell->pos.x,
+                .y = spell->pos.y,
+                .health = (int32_t)spell->health,
+                .level = spell->level,
+                .active = active
+            };
+
+            ENetPacket *packet = enet_packet_create(
+                &state,
+                sizeof(state),
+                ENET_PACKET_FLAG_RELIABLE
+            );
+
+            if (packet != NULL)
+                enet_host_broadcast(network->host, 1, packet);
+        }
     }
     for (int i = 0; i < MAX_XP_ORBS; i++)
         network_broadcast_xp_orb_state(network, &world->xp_orbs[i]);

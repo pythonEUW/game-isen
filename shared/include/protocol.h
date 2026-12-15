@@ -82,7 +82,8 @@ typedef struct {
 
 typedef struct {
     uint8_t type;
-    uint32_t id; /* id du joueur lanceur (un spell actif par joueur) */
+    uint32_t id; /* id du joueur lanceur */
+    uint8_t arrow_index; /* index de la fleche dans le tir multiple (0..MAX_ARROWS_PER_PLAYER-1) */
     float x;
     float y;
     int32_t health;

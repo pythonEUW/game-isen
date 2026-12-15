@@ -16,6 +16,8 @@ void world_init(World *world)
     world->next_entity_id = 1;
     map_init(&world->map, MAP_DEFAULT_SEED);
     world->enemy_spawn_timer = ENEMY_SPAWN_INTERVAL_START;
+    world->wave_number = 0;
+    world->wave_timer = WAVE_DELAY_FIRST;
 }
 
 Player *world_add_player(World *world)
@@ -29,7 +31,9 @@ Player *world_add_player(World *world)
                         world->next_entity_id++
             );
 
-            spell_init(player, &world->spells[i]);
+            spell_init(player, &world->spells[i][0]);
+            for (int a = 1; a < MAX_ARROWS_PER_PLAYER; a++)
+                world->spells[i][a] = world->spells[i][0];
 
 
             player->pos = (Vector2){
@@ -169,11 +173,28 @@ void world_despawn_dead(World *world)
     for (int i = 0; i < MAX_ENEMIES; i++) {
         Enemy *enemy = &world->enemies[i];
         if (enemy->id != 0 && world_is_dead(enemy->health)) {
-            /* Drop d'xp à la mort d'un ennemi : valeur aléatoire entre 0 et 2
-               (0 = aucune boule). */
-            uint32_t xp = (uint32_t)rand() % 3;
-            if (xp > 0)
-                world_spawn_xp_orb(world, enemy->pos, xp);
+            /* Drop d'xp a la mort d'un ennemi : valeur de base selon le type
+               (game_config.h) + bonus aleatoire, reparti en 1..3 boules. */
+            uint32_t base_xp;
+            switch (enemy->type) {
+                case ENEMY_TYPE_BAT:      base_xp = XP_DROP_BAT;      break;
+                case ENEMY_TYPE_MINOTAUR: base_xp = XP_DROP_MINOTAUR; break;
+                case ENEMY_TYPE_TROLL:    base_xp = XP_DROP_TROLL;    break;
+                case ENEMY_TYPE_SKELETON:
+                default:                  base_xp = XP_DROP_SKELETON; break;
+            }
+            uint32_t xp = base_xp + (uint32_t)rand() % (XP_DROP_BONUS_MAX + 1);
+            int orb_count = XP_DROP_ORB_COUNT_MIN +
+                rand() % (XP_DROP_ORB_COUNT_MAX - XP_DROP_ORB_COUNT_MIN + 1);
+            for (int o = 0; o < orb_count; o++) {
+                Vector2 jitter = {
+                    ((float)rand() / RAND_MAX - 0.5f) * 24.0f,
+                    ((float)rand() / RAND_MAX - 0.5f) * 24.0f
+                };
+                uint32_t share = xp / orb_count + (o == 0 ? xp % orb_count : 0);
+                if (share > 0)
+                    world_spawn_xp_orb(world, (Vector2){enemy->pos.x + jitter.x, enemy->pos.y + jitter.y}, share);
+            }
             world_remove(world, enemy->id);
         }
     }
@@ -202,6 +223,59 @@ static Player *world_find_closest_player(World *world, Vector2 position)
     return closest;
 }
 
+/* Trouve une position de spawn aleatoire sur la map : pas dans un mur,
+   pas trop pres d'un joueur, pas trop pres d'un autre ennemi. */
+static bool world_find_spawn_pos(World *world, Player **players,
+                                 int player_count, Vector2 *out)
+{
+    for (int attempt = 0; attempt < 40; attempt++) {
+        float px = SPAWN_MARGIN_TILES * TILE_SIZE +
+            (float)rand() / RAND_MAX * (MAP_WIDTH * TILE_SIZE - 2 * SPAWN_MARGIN_TILES * TILE_SIZE);
+        float py = SPAWN_MARGIN_TILES * TILE_SIZE +
+            (float)rand() / RAND_MAX * (MAP_HEIGHT * TILE_SIZE - 2 * SPAWN_MARGIN_TILES * TILE_SIZE);
+        Vector2 pos = {px, py};
+
+        if (map_collides_circle(&world->map, pos.x, pos.y, ENEMY_RADIUS))
+            continue;
+
+        /* Pas trop pres d'un joueur. */
+        bool too_close = false;
+        for (int i = 0; i < player_count; i++) {
+            float dx = pos.x - players[i]->pos.x;
+            float dy = pos.y - players[i]->pos.y;
+            if (dx * dx + dy * dy < SPAWN_MIN_DIST_PLAYER * SPAWN_MIN_DIST_PLAYER) {
+                too_close = true;
+                break;
+            }
+        }
+        if (too_close)
+            continue;
+
+        /* Pas trop pres d'un autre ennemi (evite les stacks). */
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            Enemy *other = &world->enemies[i];
+            if (!other->active)
+                continue;
+            float dx = pos.x - other->pos.x;
+            float dy = pos.y - other->pos.y;
+            if (dx * dx + dy * dy < SPAWN_MIN_DIST_ENEMY * SPAWN_MIN_DIST_ENEMY) {
+                too_close = true;
+                break;
+            }
+        }
+        if (too_close)
+            continue;
+
+        *out = pos;
+        return true;
+    }
+    return false;
+}
+
+/* Spawne une vague d'ennemis : toutes les WAVE_DELAY secondes, un groupe de
+   WAVE_BASE_COUNT + wave_number * WAVE_COUNT_PER_WAVE ennemis apparait autour
+   des joueurs. Le type d'ennemi depend de la vague (bats a partir de la vague 3,
+   minotaures a partir de la vague 6). */
 static void world_spawn_enemies(World *world, float dt)
 {
     Player *players[MAX_PLAYERS];
@@ -220,70 +294,51 @@ static void world_spawn_enemies(World *world, float dt)
             enemy_count++;
 
     world->survival_time += dt;
-    world->enemy_spawn_timer -= dt;
-    if (world->enemy_spawn_timer > 0.0f)
+    world->wave_timer -= dt;
+    if (world->wave_timer > 0.0f)
         return;
 
-    float interval = fmaxf(ENEMY_SPAWN_INTERVAL_MIN,
-                           ENEMY_SPAWN_INTERVAL_START -
-                           world->survival_time * ENEMY_SPAWN_ACCELERATION);
-    world->enemy_spawn_timer = interval;
-    if (enemy_count >= MAX_ENEMIES)
-        return;
+    /* Nouvelle vague ! */
+    world->wave_timer = WAVE_DELAY;
+    world->wave_number++;
+    int count = WAVE_BASE_COUNT + (world->wave_number - 1) * WAVE_COUNT_PER_WAVE;
+    printf("=== Vague %d : %d ennemis ===\n", world->wave_number, count);
 
-    Player *player = players[rand() % player_count];
-    for (int attempt = 0; attempt < 24; attempt++) {
-        float angle = (float)rand() / RAND_MAX * 6.2831853f;
-        float distance = ENEMY_SPAWN_DISTANCE_MIN +
-            (float)rand() / RAND_MAX * (ENEMY_SPAWN_DISTANCE_MAX - ENEMY_SPAWN_DISTANCE_MIN);
-        Vector2 pos = { player->pos.x + cosf(angle) * distance,
-                        player->pos.y + sinf(angle) * distance };
-        if (map_collides_circle(&world->map, pos.x, pos.y, ENEMY_RADIUS))
+    for (int e = 0; e < count; e++) {
+        if (enemy_count >= MAX_ENEMIES)
+            break;
+
+        Vector2 pos;
+        if (!world_find_spawn_pos(world, players, player_count, &pos))
             continue;
 
-        bool too_close = false;
-        for (int i = 0; i < player_count; i++) {
-            float dx = pos.x - players[i]->pos.x;
-            float dy = pos.y - players[i]->pos.y;
-            if (dx * dx + dy * dy < ENEMY_SPAWN_DISTANCE_MIN * ENEMY_SPAWN_DISTANCE_MIN) {
-                too_close = true;
-                break;
-            }
-        }
-        if (too_close)
-            continue;
-
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            Enemy *other = &world->enemies[i];
-            if (!other->active)
-                continue;
-            float dx = pos.x - other->pos.x;
-            float dy = pos.y - other->pos.y;
-            if (dx * dx + dy * dy < 4.0f * ENEMY_RADIUS * ENEMY_RADIUS) {
-                too_close = true;
-                break;
-            }
-        }
-        if (too_close)
-            continue;
-
+        /* Type selon la vague :
+           - vagues 1-2 : que des chauves-souris (rapides, difficiles a fuir)
+           - a partir de MINOTAUR_FROM_WAVE : 1 minotaure possible (chance %)
+           - a partir de la vague 6 : minotaures plus frequents (25%)
+           - toutes les BOSS_WAVE_EVERY vagues : le 1er ennemi est un boss Troll. */
         int roll = rand() % 100;
-        EnemyType type = ENEMY_TYPE_SKELETON;
-        if (world->survival_time >= 120.0f && roll < 20)
+        EnemyType type = ENEMY_TYPE_BAT;
+        if (world->wave_number % BOSS_WAVE_EVERY == 0 && e == 0)
+            type = ENEMY_TYPE_TROLL;
+        else if (world->wave_number >= 6 && roll < 25)
             type = ENEMY_TYPE_MINOTAUR;
-        else if (world->survival_time >= 30.0f && roll < 55)
-            type = ENEMY_TYPE_BAT;
+        else if (world->wave_number >= MINOTAUR_FROM_WAVE && roll < MINOTAUR_CHANCE)
+            type = ENEMY_TYPE_MINOTAUR;
+        else if (world->wave_number >= 4)
+            type = (roll < 40) ? ENEMY_TYPE_SKELETON : ENEMY_TYPE_BAT;
 
         Enemy *enemy = world_add_enemy(world, type);
-        if (enemy != NULL)
+        if (enemy != NULL) {
             enemy->pos = pos;
-        return;
+            enemy_count++;
+        }
     }
 }
 /* Separate overlapping enemies after movement while respecting map walls. */
 static void world_resolve_enemy_collisions(World *world)
 {
-    const float diameter = 2.0f * ENEMY_RADIUS;
+    const float diameter = 2.0f * ENEMY_RADIUS + 16.0f; /* marge anti-stack */
 
     for (int pass = 0; pass < 8; pass++) {
         for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -342,11 +397,16 @@ void world_update(World *world, float dt)
         if (!player->active)
             continue;
 
+        InventoryPacket *inv = &world->inventories[i];
+
+        /* Vitesse de deplacement effective (Bottes legeres). */
+        float effective_speed = player_move_speed(inv);
+
         Player next = *player;
         float dx = player->input_x;
         float dy = player->input_y;
         float length = sqrtf(dx * dx + dy * dy);
-        next.speed *= dt / fmaxf(1.0f, length);
+        next.speed = effective_speed * dt / fmaxf(1.0f, length);
         player_update(&next);
         map_move_circle(&world->map, &player->pos.x, &player->pos.y,
                         next.pos.x - player->pos.x,
@@ -366,25 +426,54 @@ void world_update(World *world, float dt)
             }
         }
 
-        // Attaque automatique : lancée dès que le cooldown est prêt,
-        // puis le spell actif du joueur avance vers sa cible.
+        /* Attaque automatique : cooldown reduit par le sort Rafale.
+           Tir multiple : spell_cast remplit toutes les fleches d'un coup.
+           Si aucun ennemi n'est present, spell_cast retourne 0 et on ne
+           remet pas le cooldown (on reessaie au prochain tick). */
         if (world->attack_cooldown[i] > 0.0f) {
             world->attack_cooldown[i] -= dt;
         } else {
-            spell_cast(world, player, &world->spells[i]);
-            world->attack_cooldown[i] = (float)world->spells[i].cooldown;
+            /* Reset toutes les fleches precedentes avant le nouveau tir. */
+            for (int a = 0; a < MAX_ARROWS_PER_PLAYER; a++)
+                world->spells[i][a].health = 0;
+            int fired = spell_cast(world, player, world->spells[i], inv);
+            if (fired > 0)
+                world->attack_cooldown[i] = player_attack_cooldown(inv);
         }
 
-        if (!world_is_dead(world->spells[i].health))
-            spell_update(world, &world->spells[i], dt);
+        /* Mise a jour de chaque fleche active. */
+        for (int a = 0; a < MAX_ARROWS_PER_PLAYER; a++)
+            if (!world_is_dead(world->spells[i][a].health))
+                spell_update(world, &world->spells[i][a], dt);
     }
+
+    /* Ennemis : deplacement vers un joueur cible + attaques au corps a corps.
+       Chaque ennemi cible un joueur different (repartition par index) pour
+       eviter que toute la vague converge sur le meme joueur. */
+    int alive_players = 0;
+    for (int p = 0; p < MAX_PLAYERS; p++)
+        if (world->players[p].active && !world_is_dead(world->players[p].health))
+            alive_players++;
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
         Enemy *enemy = &world->enemies[i];
-        if (!enemy->active)
+        if (!enemy->active || world_is_dead(enemy->health))
             continue;
 
-        Player *target = world_find_closest_player(world, enemy->pos);
+        /* Cible : joueur reparti par index d'ennemi (i % alive_players). */
+        Player *target = NULL;
+        if (alive_players > 0) {
+            int target_idx = i % alive_players;
+            int seen = 0;
+            for (int p = 0; p < MAX_PLAYERS; p++) {
+                if (world->players[p].active && !world_is_dead(world->players[p].health)) {
+                    if (seen == target_idx) { target = &world->players[p]; break; }
+                    seen++;
+                }
+            }
+        }
+        if (target == NULL)
+            target = world_find_closest_player(world, enemy->pos);
         if (target == NULL)
             continue;
 
@@ -394,12 +483,36 @@ void world_update(World *world, float dt)
         if (!isfinite(distance) || distance <= 0.0f)
             continue;
 
-        map_move_circle(&world->map,
-                        &enemy->pos.x,
-                        &enemy->pos.y,
-                        dx / distance * enemy->speed * dt,
-                        dy / distance * enemy->speed * dt,
-                        ENEMY_RADIUS);
+        float touch_range = ENEMY_RADIUS + PLAYER_RADIUS + ENEMY_ATTACK_RANGE;
+
+        if (distance <= touch_range) {
+            /* Corps a corps : l'ennemi attaque avec son cooldown. */
+            if (world->enemy_attack_cooldown[i] <= 0.0f) {
+                uint32_t dmg;
+                switch (enemy->type) {
+                    case ENEMY_TYPE_BAT:      dmg = ENEMY_DAMAGE_BAT;      break;
+                    case ENEMY_TYPE_MINOTAUR: dmg = ENEMY_DAMAGE_MINOTAUR; break;
+                    case ENEMY_TYPE_TROLL:    dmg = ENEMY_DAMAGE_TROLL;    break;
+                    case ENEMY_TYPE_SKELETON:
+                    default:                  dmg = ENEMY_DAMAGE_SKELETON; break;
+                }
+                world_apply_damage(&target->health, dmg);
+                world->enemy_attack_cooldown[i] = ENEMY_ATTACK_COOLDOWN;
+                printf("Ennemi %u (type %d) frappe joueur %u : -%u pv (reste %u)\n",
+                       enemy->id, enemy->type, target->id, dmg, target->health);
+            }
+        } else {
+            /* Deplacement vers le joueur. */
+            map_move_circle(&world->map,
+                            &enemy->pos.x,
+                            &enemy->pos.y,
+                            dx / distance * enemy->speed * dt,
+                            dy / distance * enemy->speed * dt,
+                            ENEMY_RADIUS);
+        }
+
+        if (world->enemy_attack_cooldown[i] > 0.0f)
+            world->enemy_attack_cooldown[i] -= dt;
     }
 
     world_resolve_enemy_collisions(world);
