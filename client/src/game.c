@@ -407,8 +407,6 @@ void game_run(NetworkClient *nc)
             }
         }
 
-        /* Animation : sheet "run" quand le joueur bouge, "idle" sinon */
-        const AnimSheet *current = (dx != 0.0f || dy != 0.0f) ? &run : &idle;
         /* Anim de tir : en ligne tant que le serveur dit que notre sort est
            actif, hors ligne un cycle complet sur ESPACE / clic gauche. */
         if (nc->peer != NULL) {
